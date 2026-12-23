@@ -72,8 +72,8 @@ func LogStartup(name, port string) {
 
 // i use default identity of the cpo in this demo. I know that Ocpi identifies a company by a country code plus a party ID.
 const (
-	DefaultCountryCode = "IN"   // India, as a 2 letter iso country code
-	DefaultPartyID     = "DEMO" // the cpo's own party id
+	DefaultCountryCode = "IN"  // India, as a 2 letter iso country code
+	DefaultPartyID     = "DEM" // the cpo's own party id
 )
 
 // countryCode is the 2 letter country code of the cpo ("IN")

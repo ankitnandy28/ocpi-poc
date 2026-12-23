@@ -14,31 +14,31 @@ type Handler struct {
 	locations []models.Location
 }
 
-// NewHandler will make location handler with my locations i provided
+// making location handler with my locations i added
 func NewHandler(locations []models.Location) *Handler {
 	return &Handler{
 		locations: locations,
 	}
 }
 
-// ListLocations returns all available CPO locations.
+// ListLocations will give all available cpo locations
 //
-// @Summary      List all locations
-// @Description  Returns every charging location the CPO knows about.
+// @Summary      list all locations
+// @Description  returns every charging location the CPO knows about.
 // @Tags         locations
 // @Produce      json
 // @Param        date_from query string false "Start timestamp (RFC3339; currently accepted but not applied)"
 // @Param        date_to   query string false "End timestamp (RFC3339; currently accepted but not applied)"
-// @Success      200 {array} models.Location
-// @Router       /api/locations [get]
+// @Success      200{array} models.Location
+// @Router       /api/locations[get]
 
 // GET /api/locations
 func (h *Handler) ListLocations(c *echo.Context) error {
 	dateFrom := c.QueryParam("date_from")
 	dateTo := c.QueryParam("date_to")
 
-	// Date filtering is not implemented in the original CPO API.
-	// Preserve the existing behaviour for now.
+	// data filteringnot implemented yet in mock cpo api.
+	// preserving the existing behaviour for now
 	log.Printf(
 		"listLocations: date_from=%q date_to=%q",
 		dateFrom,
@@ -48,15 +48,15 @@ func (h *Handler) ListLocations(c *echo.Context) error {
 	return c.JSON(http.StatusOK, h.locations)
 }
 
-// GetLocation returns a single location using its ID.
+// GetLocation function give a single location using its id
 //
-// @Summary      Get one location
-// @Description  Returns one location by its ID.
+// @Summary      get one location
+// @Description  returnes one location by its ID.
 // @Tags         locations
 // @Produce      json
 // @Param        id path string true "Location ID, for example LOC01"
-// @Success      200 {object} models.Location
-// @Failure      404 {object} models.ErrorReply
+// @Success      200{object} models.Location
+// @Failure      404{object} models.ErrorReply
 // @Router       /api/locations/{id} [get]
 
 // GET /api/locations/:id

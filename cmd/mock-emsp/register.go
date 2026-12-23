@@ -201,7 +201,7 @@ func registerWith(baseURL, bootstrapToken string) (knownEndpoints, error) {
 			},
 			"party": map[string]any{
 				"country_code": "IN",
-				"party_id":     "EMSP",
+				"party_id":     "MSP",
 			},
 			// cpo checks if mentioning a locations endpoint.
 			// it answers with status 3003 if not mentioning (missing endpoint).

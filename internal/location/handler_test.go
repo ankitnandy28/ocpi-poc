@@ -85,20 +85,16 @@ func TestGetLocation(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	e.ServeHTTP(rec, req)
-
 	if rec.Code != http.StatusOK {
 		t.Fatalf(
 			"expected status 200, got %d",
 			rec.Code,
 		)
 	}
-
 	var got models.Location
-
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-
 	if got.ID != "LOC01" {
 		t.Errorf("expected LOC01, got %s", got.ID)
 	}
@@ -107,9 +103,7 @@ func TestGetLocation(t *testing.T) {
 func TestGetLocationNotFound(t *testing.T) {
 	e := echo.New()
 	h := NewHandler([]models.Location{})
-
 	e.GET("/api/locations/:id", h.GetLocation)
-
 	req := httptest.NewRequest(
 		http.MethodGet,
 		"/api/locations/UNKNOWN",
@@ -117,7 +111,6 @@ func TestGetLocationNotFound(t *testing.T) {
 	)
 
 	rec := httptest.NewRecorder()
-
 	e.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNotFound {
@@ -128,11 +121,9 @@ func TestGetLocationNotFound(t *testing.T) {
 	}
 
 	var got models.ErrorReply
-
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("failed to decode error response: %v", err)
 	}
-
 	if got.Error != "location not found" {
 		t.Errorf("unexpected error message: %s", got.Error)
 	}

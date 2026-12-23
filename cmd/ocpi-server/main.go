@@ -7,8 +7,12 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"log"
+	"math"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,26 +45,50 @@ type ocpiResponse struct {
 
 // ocpiLocation is one location in ocpi format. This is what the emsp receives.
 // it has fewer fields than the full OCPI spec.
+
+// OCPI Location representation sent to the eMSP.
 type ocpiLocation struct {
+	CountryCode string     `json:"country_code"`
+	PartyID     string     `json:"party_id"`
 	ID          string     `json:"id"`
+	Publish     bool       `json:"publish"`
 	Name        string     `json:"name"`
 	Address     string     `json:"address"`
 	City        string     `json:"city"`
 	Country     string     `json:"country"`
 	Coordinates ocpiCoords `json:"coordinates"`
-	// not filled in yet (toOCPILocation never sets it), so it never appears in the reply.
-	EVSEs       []any  `json:"evses,omitempty"`
-	LastUpdated string `json:"last_updated"`
+	TimeZone    string     `json:"time_zone"`
+	EVSEs       []ocpiEVSE `json:"evses,omitempty"`
+	LastUpdated string     `json:"last_updated"`
 }
 
-// ocpiCoords holds the position. ocpi sends latitude and longitude as text, not numbers.
+// OCPI EVSE representation.
+type ocpiEVSE struct {
+	UID         string          `json:"uid"`
+	Status      string          `json:"status"`
+	Connectors  []ocpiConnector `json:"connectors"`
+	LastUpdated string          `json:"last_updated"`
+}
+
+// OCPI Connector representation.
+type ocpiConnector struct {
+	ID               string `json:"id"`
+	Standard         string `json:"standard"`
+	Format           string `json:"format"`
+	PowerType        string `json:"power_type"`
+	MaxVoltage       int    `json:"max_voltage"`
+	MaxAmperage      int    `json:"max_amperage"`
+	MaxElectricPower int    `json:"max_electric_power,omitempty"`
+	LastUpdated      string `json:"last_updated"`
+}
+
+// OCPI coordinates must be transmitted as strings.
 type ocpiCoords struct {
 	Latitude  string `json:"latitude"`
 	Longitude string `json:"longitude"`
 }
 
-// cpoLocation is a location exactly as the Mock CPO sends it (GET /api/locations).
-// first i read it in, then convert it to an ocpiLocation. The json names must match the cpo's json.
+// Location representation received from the Mock CPO.
 type cpoLocation struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -73,19 +101,24 @@ type cpoLocation struct {
 	LastUpdated string    `json:"last_updated"`
 }
 
-// cpoEVSE is one charging point, as the mock cpo sends it. i have read it but i will not pass it on yet.
+// EVSE representation received from the Mock CPO.
 type cpoEVSE struct {
-	UID        string         `json:"uid"`
-	Status     string         `json:"status"`
-	Connectors []cpoConnector `json:"connectors"`
+	UID         string         `json:"uid"`
+	Status      string         `json:"status"`
+	Connectors  []cpoConnector `json:"connectors"`
+	LastUpdated string         `json:"last_updated"`
 }
 
-// cpoConnector is one plug on a charging point, as the mock cpo sends it. Also this is not passed on yet.
+// Connector representation received from the Mock CPO.
 type cpoConnector struct {
-	ID        string  `json:"id"`
-	Standard  string  `json:"standard"`
-	PowerType string  `json:"power_type"`
-	MaxKW     float64 `json:"max_kw"`
+	ID          string  `json:"id"`
+	Standard    string  `json:"standard"`
+	Format      string  `json:"format"`
+	PowerType   string  `json:"power_type"`
+	MaxVoltage  int     `json:"max_voltage"`
+	MaxAmperage int     `json:"max_amperage"`
+	MaxKW       float64 `json:"max_kw"`
+	LastUpdated string  `json:"last_updated"`
 }
 
 // PAGING SETTINGS:
@@ -227,65 +260,119 @@ func (e *numberError) Error() string { return "not a number" }
 
 // fetchCPOLocations asks the mock cpo for all its locations (GET /api/locations).
 // then it returns them in the cpo's own format.
+
+// fetchCPOLocations asks the Mock CPO for all its locations.
 func fetchCPOLocations() ([]cpoLocation, error) {
 
-	// I call the mock cpo here.
-	resp, err := http.Get(config.CPOBaseURL() + "/api/locations")
+	// Create an HTTP client with a 10-second timeout.
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+
+	// Build the Mock CPO URL.
+	cpoURL := config.CPOBaseURL() + "/api/locations"
+
+	// Create the HTTP GET request.
+	req, err := http.NewRequest(http.MethodGet, cpoURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("could not create CPO request: %w", err)
 	}
-	// closing the reply body when this function ends.
+
+	// Tell the CPO that we expect JSON.
+	req.Header.Set("Accept", "application/json")
+
+	// Send the request.
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("CPO request failed: %w", err)
+	}
 	defer resp.Body.Close()
-	// next reading the json list into cpoLocation items.
-	var locs []cpoLocation
-	if err := json.NewDecoder(resp.Body).Decode(&locs); err != nil {
-		return nil, err
+
+	// Check the HTTP response status.
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"CPO returned unexpected HTTP status: %d",
+			resp.StatusCode,
+		)
 	}
+
+	// Decode the CPO's JSON response.
+	var locs []cpoLocation
+
+	if err := json.NewDecoder(resp.Body).Decode(&locs); err != nil {
+		return nil, fmt.Errorf("could not decode CPO locations: %w", err)
+	}
+
 	return locs, nil
 }
 
 // toOCPILocation will convert a cpo location into ocpi format.
 // the coordinates become text. The evse's are not copied.
+
 func toOCPILocation(c cpoLocation) ocpiLocation {
+
+	// Prepare the EVSE list.
+	evses := make([]ocpiEVSE, 0, len(c.EVSEs))
+
+	// Convert every CPO EVSE into an OCPI EVSE.
+	for _, cpoEVSE := range c.EVSEs {
+
+		// Prepare the Connector list for this EVSE.
+		connectors := make([]ocpiConnector, 0, len(cpoEVSE.Connectors))
+
+		// Convert every CPO Connector into an OCPI Connector.
+		for _, cpoConnector := range cpoEVSE.Connectors {
+
+			connectors = append(connectors, ocpiConnector{
+				ID:          cpoConnector.ID,
+				Standard:    cpoConnector.Standard,
+				Format:      cpoConnector.Format,
+				PowerType:   cpoConnector.PowerType,
+				MaxVoltage:  cpoConnector.MaxVoltage,
+				MaxAmperage: cpoConnector.MaxAmperage,
+
+				// Convert kilowatts into watts for OCPI.
+				MaxElectricPower: int(math.Round(cpoConnector.MaxKW * 1000)),
+
+				// Preserve the original CPO timestamp.
+				LastUpdated: cpoConnector.LastUpdated,
+			})
+		}
+
+		// Add this EVSE and its Connectors.
+		evses = append(evses, ocpiEVSE{
+			UID:         cpoEVSE.UID,
+			Status:      cpoEVSE.Status,
+			Connectors:  connectors,
+			LastUpdated: cpoEVSE.LastUpdated,
+		})
+	}
+
+	// Build the final OCPI Location.
 	return ocpiLocation{
-		ID:      c.ID,
-		Name:    c.Name,
-		Address: c.Address,
-		City:    c.City,
-		Country: c.Country,
-		// ocpi wants latitude and longitude as text, so convert the numbers.
+		CountryCode: config.CountryCode,
+		PartyID:     config.PartyID,
+		ID:          c.ID,
+		Publish:     true,
+		Name:        c.Name,
+		Address:     c.Address,
+		City:        c.City,
+		Country:     c.Country,
+
 		Coordinates: ocpiCoords{
 			Latitude:  formatFloat(c.Latitude),
 			Longitude: formatFloat(c.Longitude),
 		},
 
-		// i noted that this is the current time, not the cpo's last_updated value (c.LastUpdated).
-		LastUpdated: credentials.NowUTC(),
+		TimeZone:    "Asia/Kolkata",
+		EVSEs:       evses,
+		LastUpdated: c.LastUpdated,
 	}
 }
 
-// formatFloat turns a number like 6.9 into text with 6 decimals: "6.900000".
-// ocpi sends coordinates as text. A negative number gets a "-" in front.
-// it is written by hand. fmt.Sprintf("%.6f", f) does a similar job.
+// formatFloat formats coordinates to exactly six decimal places.
 func formatFloat(f float64) string {
-
-	// remember that whether the number is negative, then work with a positive one.
-	neg := f < 0
-	if neg {
-		f = -f
-	}
-	// whole = the part before the point (6 in 6.9)
-	whole := int64(f)
-	// frac = the part after the point
-	frac := int64((f - float64(whole)) * 1000000)
-	// joining them with a dot. pad6 will make the decimals exactly 6 digits long.
-	s := formatInt(whole) + "." + pad6(frac)
-
-	// putting the minus sign back
-	if neg {
-		return "-" + s
-	}
-	return s
+	return strconv.FormatFloat(f, 'f', 6, 64)
 }
 
 // formatInt will turn a whole number into text, so 69 becomes "69".
@@ -341,7 +428,7 @@ func readDateRange(r *http.Request) (from, to time.Time, ok bool) {
 	return from, to, true
 }
 
-// withinDateRange says whether lastUpdated is between from and to (both ends included).
+// withinDateRange uses an inclusive date_from and an exclusive date_to.
 // a zero from or to means no limit on that side.
 // if a filter is active and lastUpdated can't be read as a date, the location is left out.
 func withinDateRange(lastUpdated string, from, to time.Time) bool {
@@ -359,8 +446,8 @@ func withinDateRange(lastUpdated string, from, to time.Time) bool {
 	if !from.IsZero() && t.Before(from) {
 		return false
 	}
-	// too new - after date_to.
-	if !to.IsZero() && t.After(to) {
+	// date_to is exclusive: exclude timestamps equal to or later than date_to.
+	if !to.IsZero() && !t.Before(to) {
 		return false
 	}
 	return true
@@ -436,6 +523,7 @@ func listOCPILocations(w http.ResponseWriter, r *http.Request) {
 
 	// X-Total-Count will say how many locations match in total. Link = url links of the next and previous pages.
 	w.Header().Set("X-Total-Count", formatInt(int64(total)))
+	w.Header().Set("X-Limit", formatInt(int64(limit)))
 	w.Header().Set("Link", buildLink(r, offset, limit, total))
 	ok(w, page)
 }
@@ -447,24 +535,45 @@ func listOCPILocations(w http.ResponseWriter, r *http.Request) {
 // i should remember that date_from and date_to are not copied into these links.
 
 func buildLink(r *http.Request, offset, limit, total int) string {
-	// base is the address of this same endpoint, without the query part.
 	base := "http://" + r.Host + r.URL.Path
 	parts := []string{}
 
-	// there is a next page if some locations come after this one.
+	// Preserve existing query parameters, including date_from and date_to.
+	query := r.URL.Query()
+
+	// Next page.
 	if offset+limit < total {
-		parts = append(parts, "<"+base+"?offset="+formatInt(int64(offset+limit))+
-			"&limit="+formatInt(int64(limit))+">; rel=\"next\"")
+		nextQuery := url.Values{}
+		for key, values := range query {
+			nextQuery[key] = append([]string(nil), values...)
+		}
+
+		nextQuery.Set("offset", formatInt(int64(offset+limit)))
+		nextQuery.Set("limit", formatInt(int64(limit)))
+
+		nextURL := base + "?" + nextQuery.Encode()
+		parts = append(parts, "<"+nextURL+">; rel=\"next\"")
 	}
-	// there is a previous page if not at the start. Then need to step back one page, but not below 0.
+
+	// Previous page.
 	if offset > 0 {
 		prev := offset - limit
 		if prev < 0 {
 			prev = 0
 		}
-		parts = append(parts, "<"+base+"?offset="+formatInt(int64(prev))+
-			"&limit="+formatInt(int64(limit))+">; rel=\"prev\"")
+
+		prevQuery := url.Values{}
+		for key, values := range query {
+			prevQuery[key] = append([]string(nil), values...)
+		}
+
+		prevQuery.Set("offset", formatInt(int64(prev)))
+		prevQuery.Set("limit", formatInt(int64(limit)))
+
+		prevURL := base + "?" + prevQuery.Encode()
+		parts = append(parts, "<"+prevURL+">; rel=\"prev\"")
 	}
+
 	return strings.Join(parts, ", ")
 }
 

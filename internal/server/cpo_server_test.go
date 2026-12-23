@@ -52,7 +52,7 @@ func TestNewCPOServerRoutes(t *testing.T) {
 			wantBody:   "Koramangala Fast Charge Hub",
 		},
 		{
-			name:       "Get nonexistent location",
+			name:       "Get notexistent location",
 			path:       "/api/locations/UNKNOWN",
 			wantStatus: http.StatusNotFound,
 			wantBody:   "location not found",
@@ -62,6 +62,18 @@ func TestNewCPOServerRoutes(t *testing.T) {
 			path:       "/swagger/index.html",
 			wantStatus: http.StatusOK,
 			wantBody:   "Swagger",
+		},
+		{
+			name:       "OCPI versions discovery",
+			path:       "/ocpi/versions",
+			wantStatus: http.StatusOK,
+			wantBody:   "2.3.0",
+		},
+		{
+			name:       "OCPI version details discovery",
+			path:       "/ocpi/2.3.0",
+			wantStatus: http.StatusOK,
+			wantBody:   "credentials",
 		},
 	}
 

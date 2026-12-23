@@ -73,7 +73,7 @@ func discoverVersions() (string, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	// requesting versions from ocpi server
-	resp, err := client.Get(config.CPOBaseURL() + "/ocpi/versions")
+	resp, err := client.Get(config.OCPIServerURL() + "/ocpi/versions")
 	if err != nil {
 		return "", fmt.Errorf("versions request failed: %w", err)
 	}
@@ -315,13 +315,10 @@ func main() {
 
 	mux.HandleFunc("GET /emsp/state", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"base_url":         emspState.BaseURL,
-			"bootstrap_token":  emspState.BootstrapTok,
-			"registered_token": emspState.RegisteredTok,
-			"locations_url":    emspState.LocationsURL,
+			"base_url":      emspState.BaseURL,
+			"locations_url": emspState.LocationsURL,
 		})
 	})
-
 	// printing the addresses before the handshake starts
 	log.Println("Mock eMSP running at " + config.EMSPBaseURL())
 	log.Println("Swagger: " + config.EMSPBaseURL() + "/swagger/index.html")
@@ -345,8 +342,6 @@ func main() {
 	}
 
 	log.Printf("mock-emsp: registered with CPO")
-	log.Printf("mock-emsp:   bootstrap token: %s", emspState.BootstrapTok)
-	log.Printf("mock-emsp:   registered token: %s", emspState.RegisteredTok)
 	log.Printf("mock-emsp:   locations URL:    %s", emspState.LocationsURL)
 
 	log.Fatal(http.ListenAndServe(config.EMSPAddr(), mux))

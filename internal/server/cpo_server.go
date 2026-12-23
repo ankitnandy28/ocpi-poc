@@ -9,46 +9,57 @@ import (
 
 	_ "example.com/ocpi-poc/docs/cpo"
 
+	"example.com/ocpi-poc/internal/config"
+	"example.com/ocpi-poc/internal/discovery"
 	"example.com/ocpi-poc/internal/location"
 	"example.com/ocpi-poc/internal/models"
 )
 
-// NewCPOServer creates and configures the Mock CPO Echo application.
-//
+// belowfunction is creating and configuring mock cpo echo app
+
 // It registers:
-// - GET /
-// - GET /api/locations
+// -GET /
+// -GET /api/locations
 // -GET /api/locations/:id
+// -GET /ocpi/versions
+// -GET /ocpi/2.3.0
 // -/swagger/
 func NewCPOServer(locations []models.Location) *echo.Echo {
 	e := echo.New()
 
-	// middalware
+	// Middleware
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 
-	// ocation handlers
+	// Location handler
 	locationHandler := location.NewHandler(locations)
 
-	// health check or home page
+	// OCPI discovery handler
+	discoveryHandler := discovery.NewHandler(config.CPOBaseURL())
+
+	// Health check
 	e.GET("/", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "Mock CPO is running")
 	})
 
-	// cpo location apis
+	// CPO location APIs
 	e.GET("/api/locations", locationHandler.ListLocations)
 	e.GET("/api/locations/:id", locationHandler.GetLocation)
 
-	// existing swagger documentation.
-	// Echo.WrapHandler will allow existing net/http-based third party
-	// swagger handler to work inside echo application.
+	// Public OCPI discovery endpoints
+	e.GET("/ocpi/versions", discoveryHandler.GetVersions)
+	e.GET("/ocpi/2.3.0", discoveryHandler.GetVersionDetails)
+
+	// Existing Swagger documentation
 	swaggerHandler := echo.WrapHandler(
 		httpSwagger.Handler(
 			httpSwagger.InstanceName("cpo"),
 			httpSwagger.URL("/swagger/doc.json"),
 		),
 	)
+
 	e.GET("/swagger/", swaggerHandler)
 	e.GET("/swagger/*", swaggerHandler)
+
 	return e
 }

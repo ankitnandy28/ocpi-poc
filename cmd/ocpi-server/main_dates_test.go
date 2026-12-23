@@ -87,7 +87,7 @@ func TestWithinDateRange(t *testing.T) {
 		{"from only, after", "2030-01-01T00:00:00Z", from, zero, true},
 
 		{"to only, before", "2020-01-01T00:00:00Z", zero, to, true},
-		{"to only, equal (inclusive)", "2025-01-01T23:59:59Z", zero, to, true},
+		{"to only, equal (exclusive)", "2025-01-01T23:59:59Z", zero, to, false},
 		{"to only, after", "2025-01-02T00:00:00Z", zero, to, false},
 
 		{"both, inside", "2025-01-01T12:00:00Z", from, to, true},
