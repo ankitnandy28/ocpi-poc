@@ -14,10 +14,8 @@ import (
 
 func TestAPIHandlerHome(t *testing.T) {
 	e := echo.New()
-	handler := NewAPIHandler(
-		NewClient(time.Second),
-		models.EMSPKnownEndpoints{},
-	)
+	state := NewRuntimeState(models.EMSPKnownEndpoints{})
+	handler := NewAPIHandler(NewClient(time.Second), state)
 	e.GET("/", handler.Home)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -32,13 +30,13 @@ func TestAPIHandlerHome(t *testing.T) {
 
 func TestAPIHandlerGetState(t *testing.T) {
 	state := models.EMSPKnownEndpoints{
-		BaseURL:       "http://localhost:8080",
-		LocationsURL:  "http://localhost:8080/ocpi/2.3.0/locations",
+		BaseURL:       "http://localhost:8081",
+		LocationsURL:  "http://localhost:8081/ocpi/2.3.0/locations",
 		RegisteredTok: "TOKEN_C",
 	}
 
 	e := echo.New()
-	handler := NewAPIHandler(NewClient(time.Second), state)
+	handler := NewAPIHandler(NewClient(time.Second), NewRuntimeState(state))
 
 	e.GET("/emsp/state", handler.GetState)
 
@@ -102,7 +100,7 @@ func TestAPIHandlerGetLocations(t *testing.T) {
 	}
 
 	e := echo.New()
-	handler := NewAPIHandler(NewClient(time.Second), state)
+	handler := NewAPIHandler(NewClient(time.Second), NewRuntimeState(state))
 
 	e.GET("/emsp/locations", handler.GetLocations)
 
@@ -172,7 +170,7 @@ func TestAPIHandlerGetLocationsUpstreamError(t *testing.T) {
 	}
 
 	e := echo.New()
-	handler := NewAPIHandler(NewClient(time.Second), state)
+	handler := NewAPIHandler(NewClient(time.Second), NewRuntimeState(state))
 
 	e.GET("/emsp/locations", handler.GetLocations)
 

@@ -21,18 +21,14 @@ func NewHandler(locations []models.Location) *Handler {
 	}
 }
 
-// ListLocations will give all available cpo locations
+// ListLocations returns all locally configured charging locations.
 //
-// @Summary      list all locations
-// @Description  returns every charging location the CPO knows about.
-// @Tags         locations
+// @Summary      List CPO charging locations
+// @Description  Returns all charging locations configured in the Mock CPO. This is an internal application API, not an OCPI module endpoint.
+// @Tags         internal-cpo
 // @Produce      json
-// @Param        date_from query string false "Start timestamp (RFC3339; currently accepted but not applied)"
-// @Param        date_to   query string false "End timestamp (RFC3339; currently accepted but not applied)"
-// @Success      200{array} models.Location
-// @Router       /api/locations[get]
-
-// GET /api/locations
+// @Success      200 {array} models.Location
+// @Router       /api/locations [get]
 func (h *Handler) ListLocations(c *echo.Context) error {
 	dateFrom := c.QueryParam("date_from")
 	dateTo := c.QueryParam("date_to")
@@ -48,18 +44,16 @@ func (h *Handler) ListLocations(c *echo.Context) error {
 	return c.JSON(http.StatusOK, h.locations)
 }
 
-// GetLocation function give a single location using its id
+// GetLocation returns one locally configured charging location.
 //
-// @Summary      get one location
-// @Description  returnes one location by its ID.
-// @Tags         locations
+// @Summary      Get a CPO charging location
+// @Description  Returns one charging location using its local Location ID. This is an internal application API, not an OCPI module endpoint.
+// @Tags         internal-cpo
 // @Produce      json
 // @Param        id path string true "Location ID, for example LOC01"
-// @Success      200{object} models.Location
-// @Failure      404{object} models.ErrorReply
+// @Success      200 {object} models.Location
+// @Failure      404 {object} models.ErrorReply
 // @Router       /api/locations/{id} [get]
-
-// GET /api/locations/:id
 func (h *Handler) GetLocation(c *echo.Context) error {
 	id := c.Param("id")
 

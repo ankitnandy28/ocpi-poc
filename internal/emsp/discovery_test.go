@@ -65,7 +65,7 @@ func TestDiscoverVersionNotSupported(t *testing.T) {
 				"data": [
 					{
 						"version": "2.2.1",
-						"url": "http://localhost:8080/ocpi/2.2.1"
+						"url": "http://localhost:8081/ocpi/2.2.1"
 					}
 				]
 			}`)

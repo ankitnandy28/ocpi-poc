@@ -22,18 +22,18 @@ func TestParseNextLink(t *testing.T) {
 		},
 		{
 			name: "next only",
-			link: `<http://localhost:8080/locations?offset=10>; rel="next"`,
-			want: "http://localhost:8080/locations?offset=10",
+			link: `<http://localhost:8081/locations?offset=10>; rel="next"`,
+			want: "http://localhost:8081/locations?offset=10",
 		},
 		{
 			name: "previous only",
-			link: `<http://localhost:8080/locations?offset=0>; rel="prev"`,
+			link: `<http://localhost:8081/locations?offset=0>; rel="prev"`,
 			want: "",
 		},
 		{
 			name: "next and previous",
-			link: `<http://localhost:8080/x?offset=20>; rel="next", <http://localhost:8080/x?offset=0>; rel="prev"`,
-			want: "http://localhost:8080/x?offset=20",
+			link: `<http://localhost:8081/x?offset=20>; rel="next", <http://localhost:8081/x?offset=0>; rel="prev"`,
+			want: "http://localhost:8081/x?offset=20",
 		},
 		{
 			name: "malformed header",

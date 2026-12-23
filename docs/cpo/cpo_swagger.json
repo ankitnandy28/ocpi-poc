@@ -1,142 +1,646 @@
 {
-    "swagger": "2.0",
-    "info": {
-        "description": "Fake charging station data for the OCPI learning project.",
-        "title": "Mock CPO API",
-        "contact": {},
-        "version": "1.0"
+  "swagger": "2.0",
+  "info": {
+    "title": "Mock CPO API",
+    "version": "1.0",
+    "description": "Mock CPO application with OCPI 2.3.0 Discovery, Credentials and Locations sender modules. Both local APIs and OCPI interfaces are hosted by the same Echo server."
+  },
+  "host": "localhost:8081",
+  "basePath": "/",
+  "schemes": [
+    "http"
+  ],
+  "tags": [
+    {
+      "name": "health"
     },
-    "host": "localhost:8081",
-    "basePath": "/",
-    "paths": {
-        "/api/locations": {
-            "get": {
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/main.Location"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/locations/{id}": {
-            "get": {
-                "description": "Returns one location by its ID",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "locations"
-                ],
-                "summary": "Get one location",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Location ID, for example LOC01",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.Location"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/main.errorReply"
-                        }
-                    }
-                }
-            }
-        }
+    {
+      "name": "internal-cpo"
     },
-    "definitions": {
-        "main.Connector": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "max_kw": {
-                    "type": "number"
-                },
-                "power_type": {
-                    "type": "string"
-                },
-                "standard": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.EVSE": {
-            "type": "object",
-            "properties": {
-                "connectors": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/main.Connector"
-                    }
-                },
-                "status": {
-                    "type": "string"
-                },
-                "uid": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.Location": {
-            "type": "object",
-            "properties": {
-                "address": {
-                    "type": "string"
-                },
-                "city": {
-                    "type": "string"
-                },
-                "country": {
-                    "type": "string"
-                },
-                "evses": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/main.EVSE"
-                    }
-                },
-                "id": {
-                    "type": "string"
-                },
-                "last_updated": {
-                    "type": "string"
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.errorReply": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string"
-                }
-            }
-        }
+    {
+      "name": "discovery"
+    },
+    {
+      "name": "credentials"
+    },
+    {
+      "name": "locations"
     }
+  ],
+  "securityDefinitions": {
+    "TokenAuth": {
+      "type": "apiKey",
+      "name": "Authorization",
+      "in": "header",
+      "description": "Use: Token <base64-encoded token>."
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "CPO health check",
+        "tags": [
+          "health"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "CPO is running",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "/api/locations": {
+      "get": {
+        "summary": "List local CPO locations",
+        "tags": [
+          "internal-cpo"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Local CPO locations",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/models.Location"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "type": "string",
+            "required": false
+          }
+        ]
+      }
+    },
+    "/api/locations/{id}": {
+      "get": {
+        "summary": "Get one local CPO location",
+        "tags": [
+          "internal-cpo"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Location",
+            "schema": {
+              "$ref": "#/definitions/models.Location"
+            }
+          },
+          "404": {
+            "description": "Location not found",
+            "schema": {
+              "$ref": "#/definitions/models.ErrorReply"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "/ocpi/versions": {
+      "get": {
+        "summary": "Get supported OCPI versions",
+        "tags": [
+          "discovery"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Supported versions",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIVersionsReply"
+            }
+          }
+        }
+      }
+    },
+    "/ocpi/2.3.0": {
+      "get": {
+        "summary": "Get OCPI 2.3.0 Version Details",
+        "tags": [
+          "discovery"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Available OCPI modules",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIVersionDetailsReply"
+            }
+          }
+        }
+      }
+    },
+    "/ocpi/2.3.0/credentials": {
+      "get": {
+        "summary": "Get CPO Credentials",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "CPO credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Invalid or missing token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Register an eMSP peer",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Registration successful",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "400": {
+            "description": "Invalid credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "405": {
+            "description": "Peer already registered; use PUT",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "502": {
+            "description": "Peer discovery failed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credentials",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentials"
+            }
+          }
+        ]
+      },
+      "put": {
+        "summary": "Update an existing eMSP registration and rotate token",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "400": {
+            "description": "Invalid credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "405": {
+            "description": "No registration exists; use POST",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "502": {
+            "description": "Peer discovery failed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credentials",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentials"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete eMSP registration",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Registration removed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
+      }
+    },
+    "/ocpi/2.3.0/locations": {
+      "get": {
+        "summary": "List OCPI locations",
+        "tags": [
+          "locations"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "OCPI locations page",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "400": {
+            "description": "Invalid date filters",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "type": "string",
+            "required": false,
+            "description": "Inclusive RFC3339 timestamp."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "type": "string",
+            "required": false,
+            "description": "Exclusive RFC3339 timestamp."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "required": false,
+            "default": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "maximum": 100
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "models.ErrorReply": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "models.Location": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": "number",
+          "format": "double"
+        },
+        "longitude": {
+          "type": "number",
+          "format": "double"
+        },
+        "evses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.EVSE"
+          }
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.EVSE": {
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.Connector"
+          }
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.Connector": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "standard": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "power_type": {
+          "type": "string"
+        },
+        "max_voltage": {
+          "type": "integer"
+        },
+        "max_amperage": {
+          "type": "integer"
+        },
+        "max_kw": {
+          "type": "number"
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIVersionsReply": {
+      "type": "object",
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIVersion"
+          }
+        }
+      }
+    },
+    "models.OCPIVersion": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIVersionDetailsReply": {
+      "type": "object",
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPIVersionDetailsData"
+        }
+      }
+    },
+    "models.OCPIVersionDetailsData": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIEndpoint"
+          }
+        }
+      }
+    },
+    "models.OCPIEndpoint": {
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPICredentials": {
+      "type": "object",
+      "required": [
+        "token",
+        "url",
+        "roles"
+      ],
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "hub_party_id": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIRole"
+          }
+        }
+      }
+    },
+    "models.OCPIRole": {
+      "type": "object",
+      "required": [
+        "role",
+        "business_details",
+        "party_id",
+        "country_code"
+      ],
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "business_details": {
+          "$ref": "#/definitions/models.OCPIPartyBusinessDetails"
+        },
+        "party_id": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIPartyBusinessDetails": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIResponse": {
+      "type": "object",
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    }
+  }
 }

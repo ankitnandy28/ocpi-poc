@@ -1,6 +1,6 @@
 package models
 
-// for standard ospi response envelope
+// OCPIResponse is the standard OCPI response envelope.
 type OCPIResponse struct {
 	StatusCode    int    `json:"status_code"`
 	StatusMessage string `json:"status_message,omitempty"`
@@ -8,19 +8,19 @@ type OCPIResponse struct {
 	Data          any    `json:"data,omitempty"`
 }
 
-// for geographical coordinates, transmiting latitud longitude in string form.
+// OCPICoordinates carries geographical coordinates as strings, as required by OCPI.
 type OCPICoordinates struct {
 	Latitude  string `json:"latitude"`
 	Longitude string `json:"longitude"`
 }
 
-// a charging location received from a cpo through locations module
+// OCPILocation is the OCPI representation of a charging location.
 type OCPILocation struct {
 	CountryCode string          `json:"country_code"`
 	PartyID     string          `json:"party_id"`
 	ID          string          `json:"id"`
 	Publish     bool            `json:"publish"`
-	Name        string          `json:"name"`
+	Name        string          `json:"name,omitempty"`
 	Address     string          `json:"address"`
 	City        string          `json:"city"`
 	Country     string          `json:"country"`
@@ -30,7 +30,7 @@ type OCPILocation struct {
 	LastUpdated string          `json:"last_updated"`
 }
 
-// an evse belonging to ocpi location
+// OCPIEVSE is an OCPI EVSE contained in a location.
 type OCPIEVSE struct {
 	UID         string          `json:"uid"`
 	Status      string          `json:"status"`
@@ -38,7 +38,7 @@ type OCPIEVSE struct {
 	LastUpdated string          `json:"last_updated"`
 }
 
-// a connector belonging to one evse.
+// OCPIConnector describes one connector.
 type OCPIConnector struct {
 	ID               string `json:"id"`
 	Standard         string `json:"standard"`

@@ -96,7 +96,7 @@ func (c *Client) sendJSON(
 // doJSON function will execute one http request and decodes its json response
 // i remember that:
 // http error status codes are not automatically treated as errors if response contains valid json. This preserves
-// existing ocpi credentials handshake behaviour, where HTTP 409 can contain expected ocpi status code 2001
+// OCPI Credentials handshake: HTTP 405 can contain the project's already-registered response code (2001).
 
 // executingan http request and decoding its json response.
 func (c *Client) doJSON(req *http.Request, dst any) error {

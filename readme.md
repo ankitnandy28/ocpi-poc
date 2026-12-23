@@ -1,106 +1,115 @@
 # OCPI Proof of Concept
 
-A small Go project that simulates how a charging point operator (CPO) shares charging location data with an e-mobility service provider (eMSP) using the OCPI protocol (I used version 2.3.0).
+A Go proof of concept that simulates OCPI communication between a Charge Point Operator (CPO) and an e-Mobility Service Provider (eMSP).
 
-This is a learning POC, not a production or fully OCPI-compliant system.
+The project runs **exactly two application servers**. Both applications use the Echo framework. OCPI protocol request handling lives under `internal/`; each `cmd/*/main.go` is limited to startup and dependency wiring.
+
+This is a learning POC, not a production or fully OCPI-compliant system. The current runtime advertises OCPI 2.3.0. The selected OCPI 2.2.1 reference should be treated as the protocol baseline for a later version-alignment pass; this refactor does not silently change the advertised protocol version.
+
+## Applications
+
+| Application | Port | Framework | Responsibilities |
+|---|---:|---|---|
+| `cmd/mock-cpo` | 8081 | Echo v5 | Local CPO APIs, OCPI Discovery, Credentials receiver, Locations sender, Swagger |
+| `cmd/mock-emsp` | 8083 | Echo v5 | OCPI Discovery, Credentials client, Locations receiver, local eMSP APIs, Swagger |
+
+There is no standalone `ocpi-server` application or port 8080.
 
 ## Prerequisites
-- made and tested with go version go1.24.1 windows/amd64
-- [`swag`](https://github.com/swaggo/swag) — only needed to regenerate the Swagger files
 
-## Components
+- Go 1.27.3 or a compatible newer Go toolchain, as specified by `go.mod`.
+- Optional: `swag` from [swaggo/swag](https://github.com/swaggo/swag) if regenerating Swagger files from annotations.
 
-| Program | Port | Role |
-|---|---|---|
-| `cmd/ocpi-server` | 8080 | OCPI server. Registers partners and serves OCPI endpoints |
-| `cmd/mock-cpo` | 8081 | Mock CPO. Provides fake charging location data |
-| `cmd/mock-emsp` | 8083 | Mock eMSP. Registers with the OCPI server and requests locations |
+## Run the applications
 
-## Quick start
+From the project root, start Mock CPO first:
 
-Option A: start everything with one script
+```powershell
+go run .\cmd\mock-cpo
+```
+
+In a second terminal, start Mock eMSP:
+
+```powershell
+go run .\cmd\mock-emsp
+```
+
+Mock eMSP starts its Echo listener before running the outbound Credentials registration flow. This allows the CPO to discover the eMSP's `/ocpi/versions` and Version Details endpoints during registration.
+
+Alternatively, start both applications in separate PowerShell windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-all.ps1
 ```
 
-Option B: start each program yourself, in separate terminals, in this order:
-
-```powershell
-go run .\cmd\ocpi-server
-go run .\cmd\mock-cpo
-go run .\cmd\mock-emsp
-```
-
-Start the OCPI server and Mock CPO before the eMSP. The eMSP needs both.
-
-## Expected output
-
-- OCPI server: `OCPI server running at http://localhost:8080`, then `credentials registered with IN/EMSP`
-- Mock CPO: `Mock CPO running at http://localhost:8081`
-- Mock eMSP: `registered with CPO`, followed by a registered token and the locations URL
-
 ## Swagger documentation
 
-- OCPI server: http://localhost:8080/swagger/index.html
-- Mock CPO: http://localhost:8081/swagger/index.html
-- Mock eMSP: http://localhost:8083/swagger/index.html
-
-The eMSP also exposes `/emsp/state`, which reports its own registration status. It is deliberately left out of the generated docs.
-
-## API docs (Swagger)
-
-| Service | Raw spec | Viewer |
+| Application | Swagger UI | Raw specification |
 |---|---|---|
-| Service | Raw spec | Viewer |
-|---|---|---|
-| OCPI server | [ocpi_swagger.yaml](https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/ocpi/ocpi_swagger.yaml) | [Open](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/ocpi/ocpi_swagger.yaml) |
-| Mock CPO | [cpo_swagger.yaml](https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/cpo/cpo_swagger.yaml) | [Open](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/cpo/cpo_swagger.yaml) |
-| Mock eMSP | [swagger.yaml](https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/emsp/swagger.yaml) | [Open](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/ankitnandy28/ocpi-poc/main/docs/emsp/swagger.yaml) |
+| Mock CPO | http://localhost:8081/swagger/index.html | `docs/cpo/cpo_swagger.json` / `docs/cpo/cpo_swagger.yaml` |
+| Mock eMSP | http://localhost:8083/swagger/index.html | `docs/emsp/swagger.json` / `docs/emsp/swagger.yaml` |
 
-Live pages (after `.\start-all.ps1`): http://localhost:8081/swagger/index.html, http://localhost:8083/swagger/index.html and http://localhost:8080/swagger/index.html
+The CPO Swagger interface includes the OCPI Discovery, Credentials and Locations sender operations. The eMSP Swagger interface includes its Discovery operations, Locations receiver resources and local demonstration APIs.
 
-
-I want to add this in readme.md;
-Can you suggest me by specifying exactly where it is better to add the above lines to readme.md file? DO not make any code, or file changes. Only tell me first
-## Stopping
-
-Press **Ctrl+C** in each program's window.
-
-## Project structure
+## Main project structure
 
 ```text
 ocpi-poc/
-├── go.mod
-├── start-all.ps1              # starts all three programs
-├── README.md
 ├── cmd/
-│   ├── ocpi-server/           # OCPI server (port 8080)
-│   │   ├── main.go            # OCPI endpoints and routing
-│   │   └── main_test.go
-│   ├── mock-cpo/              # Mock CPO (port 8081)
-│   │   └── main.go            # fake charging location data
-│   └── mock-emsp/             # Mock eMSP (port 8083)
-│       ├── main.go            # eMSP web server and locations request
-│       ├── register.go        # credentials handshake with the OCPI server
-│       └── main_test.go
+│   ├── mock-cpo/
+│   │   └── main.go              # Startup and dependency wiring only
+│   └── mock-emsp/
+│       └── main.go              # Startup and dependency wiring only
 ├── internal/
-│   ├── config/
-│   │   └── config.go          # ports, hosts and base URLs
-│   └── credentials/
-│       └── store.go           # OCPI credentials module and token store
-└── docs/                      # generated Swagger files
+│   ├── config/                  # Hosts, ports, tokens and party identity
+│   ├── cpo/                     # Mock CPO data generation
+│   ├── credentials/             # CPO Credentials store, validation and handlers
+│   ├── discovery/               # CPO OCPI Discovery handlers
+│   ├── emsp/                    # eMSP client, registration, Discovery and receivers
+│   ├── location/                # Local CPO Locations and OCPI Locations sender
+│   ├── models/                  # Shared DTOs and domain structures
+│   └── server/                  # Echo application composition and route registration
+├── docs/
+│   ├── cpo/                     # CPO Swagger JSON, YAML and embedded spec
+│   └── emsp/                    # eMSP Swagger JSON, YAML and embedded spec
+├── go.mod
+└── start-all.ps1
 ```
 
-- `cmd/` holds the three programs. Each one has its own `main.go` and runs separately.
-- `internal/` holds shared code that the programs import.
-- `docs/` holds the Swagger files that `swag init` generates.
+## Configuration
 
+The following environment variables can override demo defaults:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CPO_HOST` | `localhost` | Host used in the CPO's public URLs |
+| `CPO_PORT` | `8081` | Mock CPO listening port |
+| `EMSP_HOST` | `localhost` | Host used in the eMSP's public URLs |
+| `EMSP_PORT` | `8083` | Mock eMSP listening port |
+| `OCPI_TOKEN` | `emsp secret token 123` | Shared bootstrap token for this local POC |
+| `OCPI_COUNTRY_CODE` | `IN` | CPO party country code |
+| `OCPI_PARTY_ID` | `DEM` | CPO party ID |
+
+The eMSP receiver token is a demonstration value (`TOKEN_B`) in this POC. Do not use the fixed demo tokens in production.
+
+## Tests
+
+Run all project tests from the project root:
+
+```powershell
+go test ./...
+```
+
+The tests cover the Echo routes, discovery, Credentials validation and registration, pagination, and eMSP receiver stores/handlers.
+
+## Stopping
+
+Press **Ctrl+C** in each application's terminal window.
 
 ## Limitations
 
-- Data is stored in memory. Restarting the OCPI server clears all registrations.
-- Credentials and tokens are fixed demo values, so they are not secure.
-- Only a small part of OCPI is implemented — locations and credentials only; sessions, CDRs, and commands are not done yet.
-- Port numbers are set in `internal/config/config.go`.
-- If you see `bind: Only one usage of each socket address`, a previous program is still running on that port. Close it and try again.
+- Credentials and location receiver data are stored in memory and reset when the relevant application restarts.
+- Demo tokens are fixed and are not suitable for production.
+- Only a subset of OCPI is implemented. Locations and Credentials are the current focus; Sessions, CDRs, Tariffs, Commands and other modules are not complete.
+- Both local sample applications use in-memory data rather than PostgreSQL.
+- This is a POC and has not been certified as OCPI-compliant.

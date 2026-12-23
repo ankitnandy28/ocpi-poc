@@ -95,7 +95,7 @@ func TestPostJSON(t *testing.T) {
 func TestPostJSONAllowsAlreadyRegisteredResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusConflict)
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			fmt.Fprint(w, `{"status_code":2001}`)
 		},
 	))

@@ -77,19 +77,51 @@ func newRegistrationTestServer(
 					t.Errorf("expected TOKEN_B, got %s", request.Token)
 				}
 
-				if len(request.Roles) != 1 ||
-					len(request.Roles[0].Endpoints) != 1 {
-					t.Errorf("unexpected credentials request structure")
-				} else {
-					endpoint := request.Roles[0].Endpoints[0]
+				if request.URL != "http://localhost:8083/ocpi/versions" {
+					t.Errorf(
+						"expected eMSP Versions URL http://localhost:8083/ocpi/versions, got %s",
+						request.URL,
+					)
+				}
 
-					if endpoint.Identifier != "locations" ||
-						endpoint.Role != "RECEIVER" {
-						t.Errorf("unexpected eMSP endpoint: %+v", endpoint)
+				if len(request.Roles) != 1 {
+					t.Errorf(
+						"expected exactly one role, got %d",
+						len(request.Roles),
+					)
+				} else {
+					role := request.Roles[0]
+
+					if role.Role != "EMSP" {
+						t.Errorf(
+							"expected role EMSP, got %s",
+							role.Role,
+						)
+					}
+
+					if role.BusinessDetails.Name != "Mock eMSP (demo)" {
+						t.Errorf(
+							"expected business name 'Mock eMSP (demo)', got %s",
+							role.BusinessDetails.Name,
+						)
+					}
+
+					if role.CountryCode != "IN" {
+						t.Errorf(
+							"expected country code IN, got %s",
+							role.CountryCode,
+						)
+					}
+
+					if role.PartyID != "MSP" {
+						t.Errorf(
+							"expected party ID MSP, got %s",
+							role.PartyID,
+						)
 					}
 				}
 				if alreadyRegistered {
-					w.WriteHeader(http.StatusConflict)
+					w.WriteHeader(http.StatusMethodNotAllowed)
 					fmt.Fprint(w, `{
 						"status": "Already registered",
 						"status_code": 2001,

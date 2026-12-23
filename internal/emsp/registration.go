@@ -3,6 +3,7 @@ package emsp
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"example.com/ocpi-poc/internal/credentials"
 	"example.com/ocpi-poc/internal/models"
@@ -10,10 +11,10 @@ import (
 
 const (
 	supportedOCPIRegistrationVersion = "2.3.0"
-
-	// TOKEN_B is demonstration token presented by emsp to cpo during credentials registration,
-	// i replace with securely generated token.
-	emspReceiverToken = "TOKEN_B"
+	// DefaultReceiverToken is the demonstration token the eMSP presents to the CPO.
+	// Use a generated secret from configuration outside this local POC.
+	DefaultReceiverToken = "TOKEN_B"
+	emspReceiverToken    = DefaultReceiverToken
 )
 
 // registerWith will do ocpi credentials registration handshake.
@@ -96,24 +97,15 @@ func (c *Client) RegisterWith(
 	// The token returned by the CPO becomes RegisteredTok.
 	request := models.OCPICredentialsRequest{
 		Token: out.ReceiverToken,
-		URL:   emspBaseURL,
+		URL:   emspBaseURL + "/ocpi/versions",
 		Roles: []models.OCPICredentialsRequestRole{
 			{
 				Role: "EMSP",
 				BusinessDetails: models.OCPIPartyBusinessDetails{
 					Name: "Mock eMSP (demo)",
 				},
-				Party: models.OCPIPartyIdentity{
-					CountryCode: "IN",
-					PartyID:     "MSP",
-				},
-				Endpoints: []models.OCPIEndpoint{
-					{
-						Identifier: "locations",
-						Role:       "RECEIVER",
-						URL:        emspBaseURL + "/ocpi/2.3.0/locations", //lowercase base url as actual resource path be appended to it.
-					},
-				},
+				CountryCode: "IN",
+				PartyID:     "MSP",
 			},
 		},
 	}
@@ -202,4 +194,33 @@ func (c *Client) RegisterWith(
 	}
 
 	return out, nil
+}
+
+// RegisterWithRetry retries the outbound Credentials handshake while the CPO
+// is starting. The actual HTTP/discovery implementation remains in this package.
+func (c *Client) RegisterWithRetry(
+	baseURL string,
+	bootstrapToken string,
+	emspBaseURL string,
+	attempts int,
+	delay time.Duration,
+) (models.EMSPKnownEndpoints, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+	if delay <= 0 {
+		delay = time.Second
+	}
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		state, err := c.RegisterWith(baseURL, bootstrapToken, emspBaseURL)
+		if err == nil {
+			return state, nil
+		}
+		lastErr = err
+		if attempt < attempts {
+			time.Sleep(delay)
+		}
+	}
+	return models.EMSPKnownEndpoints{}, fmt.Errorf("registration failed after %d attempts: %w", attempts, lastErr)
 }

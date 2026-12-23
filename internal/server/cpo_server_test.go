@@ -75,6 +75,18 @@ func TestNewCPOServerRoutes(t *testing.T) {
 			wantStatus: http.StatusOK,
 			wantBody:   "credentials",
 		},
+		{
+			name:       "OCPI Locations requires token",
+			path:       "/ocpi/2.3.0/locations",
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   "2004",
+		},
+		{
+			name:       "OCPI Credentials requires token",
+			path:       "/ocpi/2.3.0/credentials",
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   "2004",
+		},
 	}
 
 	for _, tt := range tests {

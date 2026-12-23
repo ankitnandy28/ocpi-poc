@@ -1,63 +1,536 @@
+swagger: '2.0'
+info:
+  title: Mock eMSP API
+  version: '1.0'
+  description: Mock eMSP running on Echo. Exposes OCPI Discovery and Locations receiver
+    endpoints, and local demonstration endpoints for registration state and retrieving
+    CPO locations.
+host: localhost:8083
 basePath: /
-definitions:
-  main.emspReply:
-    properties:
-      location_count:
-        type: integer
-      location_ids:
-        items:
-          type: string
-        type: array
-      ocpi_reply:
-        $ref: '#/definitions/main.ocpiLocationsReply'
-      received_from:
+schemes:
+- http
+tags:
+- name: health
+- name: emsp
+- name: discovery
+- name: locations-receiver
+securityDefinitions:
+  TokenAuth:
+    type: apiKey
+    name: Authorization
+    in: header
+    description: 'Use: Token <base64-encoded receiver token>.'
+paths:
+  /:
+    get:
+      summary: eMSP health check
+      tags:
+      - health
+      produces:
+      - application/json
+      responses:
+        '200':
+          description: eMSP is running
+          schema:
+            type: string
+  /emsp/locations:
+    get:
+      summary: Fetch all CPO locations
+      tags:
+      - emsp
+      produces:
+      - application/json
+      responses:
+        '200':
+          description: Fetched locations
+          schema:
+            $ref: '#/definitions/models.EMSPReply'
+        '502':
+          description: Upstream OCPI request failed
+          schema:
+            $ref: '#/definitions/models.ErrorReply'
+        '503':
+          description: Registration incomplete
+          schema:
+            $ref: '#/definitions/models.ErrorReply'
+  /emsp/state:
+    get:
+      summary: Get eMSP registration state
+      tags:
+      - emsp
+      produces:
+      - application/json
+      responses:
+        '200':
+          description: Non-secret registration state
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+  /ocpi/versions:
+    get:
+      summary: Get supported eMSP OCPI versions
+      tags:
+      - discovery
+      produces:
+      - application/json
+      responses:
+        '200':
+          description: Supported versions
+          schema:
+            $ref: '#/definitions/models.OCPIVersionsReply'
+  /ocpi/2.3.0:
+    get:
+      summary: Get eMSP OCPI Version Details
+      tags:
+      - discovery
+      produces:
+      - application/json
+      responses:
+        '200':
+          description: Available modules
+          schema:
+            $ref: '#/definitions/models.OCPIVersionDetailsReply'
+  /ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}:
+    get:
+      summary: Get received OCPI location
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: &id001
+        '200':
+          description: OCPI success
+          schema:
+            $ref: '#/definitions/models.OCPIResponse'
+        '400':
+          description: Invalid OCPI request or missing headers
+          schema:
+            $ref: '#/definitions/models.OCPIResponse'
+        '401':
+          description: Invalid receiver token
+          schema:
+            $ref: '#/definitions/models.OCPIResponse'
+        '404':
+          description: Resource not found
+          schema:
+            $ref: '#/definitions/models.OCPIResponse'
+      security:
+      - TokenAuth: []
+      parameters:
+      - &id002
+        name: country_code
+        in: path
+        required: true
         type: string
+      - &id003
+        name: party_id
+        in: path
+        required: true
+        type: string
+      - &id004
+        name: location_id
+        in: path
+        required: true
+        type: string
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+    put:
+      summary: Create or replace received OCPI location
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPILocation'
+    patch:
+      summary: Partially update received OCPI location
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPILocation'
+  /ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}/{evse_uid}:
+    get:
+      summary: Get received EVSE
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - &id005
+        name: evse_uid
+        in: path
+        required: true
+        type: string
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+    put:
+      summary: Create or replace received EVSE
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPIEVSE'
+    patch:
+      summary: Partially update received EVSE
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPIEVSE'
+  /ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}/{evse_uid}/{connector_id}:
+    get:
+      summary: Get received connector
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - &id006
+        name: connector_id
+        in: path
+        required: true
+        type: string
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+    put:
+      summary: Create or replace received connector
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - *id006
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPIConnector'
+    patch:
+      summary: Partially update received connector
+      tags:
+      - locations-receiver
+      produces:
+      - application/json
+      responses: *id001
+      security:
+      - TokenAuth: []
+      parameters:
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - *id006
+      - name: X-Request-ID
+        in: header
+        required: true
+        type: string
+        description: Unique OCPI request ID.
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        type: string
+        description: OCPI correlation ID.
+      - name: body
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.OCPIConnector'
+definitions:
+  models.ErrorReply:
     type: object
-  main.errorReply:
     properties:
       error:
         type: string
+  models.EMSPReply:
     type: object
-  main.ocpiLocationsReply:
     properties:
-      data:
-        items:
-          additionalProperties: {}
-          type: object
+      received_from:
+        type: string
+      location_count:
+        type: integer
+      location_ids:
         type: array
+        items:
+          type: string
+      ocpi_reply:
+        $ref: '#/definitions/models.OCPILocationsReply'
+  models.OCPILocationsReply:
+    type: object
+    properties:
       status_code:
         type: integer
       status_message:
         type: string
       timestamp:
         type: string
+      data:
+        type: array
+        items:
+          type: object
+          additionalProperties: true
+  models.OCPIVersionsReply:
     type: object
-host: localhost:8083
-info:
-  contact: {}
-  description: Fetches charging locations through the OCPI server.
-  title: Mock eMSP API
-  version: "1.0"
-paths:
-  /emsp/locations:
-    get:
-      description: Calls the OCPI server and returns the locations received.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/main.emspReply'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/main.errorReply'
-        "502":
-          description: Bad Gateway
-          schema:
-            $ref: '#/definitions/main.errorReply'
-      summary: Get locations through the OCPI server
-      tags:
-      - emsp-locations
-swagger: "2.0"
+    properties:
+      status_code:
+        type: integer
+      timestamp:
+        type: string
+      data:
+        type: array
+        items:
+          $ref: '#/definitions/models.OCPIVersion'
+  models.OCPIVersion:
+    type: object
+    properties:
+      version:
+        type: string
+      url:
+        type: string
+  models.OCPIVersionDetailsReply:
+    type: object
+    properties:
+      status_code:
+        type: integer
+      timestamp:
+        type: string
+      data:
+        $ref: '#/definitions/models.OCPIVersionDetailsData'
+  models.OCPIVersionDetailsData:
+    type: object
+    properties:
+      version:
+        type: string
+      endpoints:
+        type: array
+        items:
+          $ref: '#/definitions/models.OCPIEndpoint'
+  models.OCPIEndpoint:
+    type: object
+    properties:
+      identifier:
+        type: string
+      role:
+        type: string
+      url:
+        type: string
+  models.OCPIResponse:
+    type: object
+    properties:
+      status_code:
+        type: integer
+      status_message:
+        type: string
+      timestamp:
+        type: string
+      data:
+        type: object
+        additionalProperties: true
+  models.OCPILocation:
+    type: object
+    properties:
+      country_code:
+        type: string
+      party_id:
+        type: string
+      id:
+        type: string
+      publish:
+        type: boolean
+      name:
+        type: string
+      address:
+        type: string
+      city:
+        type: string
+      country:
+        type: string
+      coordinates:
+        $ref: '#/definitions/models.OCPICoordinates'
+      time_zone:
+        type: string
+      evses:
+        type: array
+        items:
+          $ref: '#/definitions/models.OCPIEVSE'
+      last_updated:
+        type: string
+  models.OCPICoordinates:
+    type: object
+    properties:
+      latitude:
+        type: string
+      longitude:
+        type: string
+  models.OCPIEVSE:
+    type: object
+    properties:
+      uid:
+        type: string
+      status:
+        type: string
+      connectors:
+        type: array
+        items:
+          $ref: '#/definitions/models.OCPIConnector'
+      last_updated:
+        type: string
+  models.OCPIConnector:
+    type: object
+    properties:
+      id:
+        type: string
+      standard:
+        type: string
+      format:
+        type: string
+      power_type:
+        type: string
+      max_voltage:
+        type: integer
+      max_amperage:
+        type: integer
+      max_electric_power:
+        type: integer
+      last_updated:
+        type: string

@@ -27,13 +27,20 @@ func NewHandler(baseURL string) *Handler {
 	}
 }
 
-// GetVersions is giving ocpi versions supported by this cpo
+// GetVersions lists the supported OCPI protocol versions.
 //
-// @Summary      list supported OCPI versions
-// @Description  public discovery endpoint. No authorization token required.
+// @Summary      Get supported OCPI versions
+// @Description  Returns the OCPI protocol versions supported by this platform and the URL for each version. Both OCPI message-ID headers are required.
 // @Tags         discovery
 // @Produce      json
-// @Success      200{object} models.OCPIVersionsReply
+// @Param        X-Request-ID header string true "Unique OCPI request identifier"
+// @Param        X-Correlation-ID header string true "OCPI correlation identifier"
+// @Success      200 {object} models.OCPIVersionsReply
+// @Failure      400 {object} models.OCPIVersionsReply
+// @Header       200 {string} X-Request-ID "Echoed request identifier"
+// @Header       200 {string} X-Correlation-ID "Echoed correlation identifier"
+// @Header       400 {string} X-Request-ID "Echoed request identifier when supplied"
+// @Header       400 {string} X-Correlation-ID "Echoed correlation identifier when supplied"
 // @Router       /ocpi/versions [get]
 func (h *Handler) GetVersions(c *echo.Context) error {
 	versions := []models.OCPIVersion{
@@ -52,14 +59,21 @@ func (h *Handler) GetVersions(c *echo.Context) error {
 	return c.JSON(http.StatusOK, reply)
 }
 
-// GetVersionDetails is giving modules supported by OCPI 2.3.0
+// GetVersionDetails lists the OCPI modules and endpoint URLs supported by this platform.
 //
-// @Summary      list OCPI 2.3.0 endpoints
-// @Description  give available OCPI modules and their endpoint URLs.
+// @Summary      Get OCPI version details
+// @Description  Returns the supported OCPI version, module identifiers, interface roles, and endpoint URLs. Both OCPI message-ID headers are required.
 // @Tags         discovery
 // @Produce      json
-// @Success      200{object} models.OCPIVersionDetailsReply
-// @Router       /ocpi/2.3.0[get]
+// @Param        X-Request-ID header string true "Unique OCPI request identifier"
+// @Param        X-Correlation-ID header string true "OCPI correlation identifier"
+// @Success      200 {object} models.OCPIVersionDetailsReply
+// @Failure      400 {object} models.OCPIVersionDetailsReply
+// @Header       200 {string} X-Request-ID "Echoed request identifier"
+// @Header       200 {string} X-Correlation-ID "Echoed correlation identifier"
+// @Header       400 {string} X-Request-ID "Echoed request identifier when supplied"
+// @Header       400 {string} X-Correlation-ID "Echoed correlation identifier when supplied"
+// @Router       /ocpi/2.3.0 [get]
 func (h *Handler) GetVersionDetails(c *echo.Context) error {
 	details := models.OCPIVersionDetailsData{
 		Version: supportedOCPIversion,
