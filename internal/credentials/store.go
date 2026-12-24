@@ -1,113 +1,131 @@
-// Package credentials implements the OCPI 2.3.0 Credentials module.
-//
-// The handshake uses three tokens, named A, B and C:
-//
-//	A  - given out of band (email, portal). Used once to bootstrap.
-//	B  - created by the party that registers (the Sender).
-//	C  - created by the party receiving the registration (the Receiver),
-//	     and used by the Sender for every request from then on.
-//
-// After the handshake, A is thrown away and must no longer work.
+// Package credentials contains the CPO-side OCPI Credentials state and validation.
 package credentials
 
 import (
+	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
+
+	"example.com/ocpi-poc/internal/models"
+	"example.com/ocpi-poc/internal/security"
 )
 
-// Party identifies one OCPI party, e.g. a CPO or an eMSP.
-type Party struct {
-	CountryCode string `json:"country_code"`
-	PartyID     string `json:"party_id"`
-}
+// shared ocpi dto live in internal/models. These aliases keep concise credentials package api for store and its callers. Party identifies an ocpi party by country code and party id.
+type Party = models.OCPIPartyIdentity
 
-// BusinessDetails is who you are, in human terms.
-// Only Name is required by the spec; the rest are optional.
-type BusinessDetails struct {
-	Name    string `json:"name"`
-	Website string `json:"website,omitempty"`
-}
+// this has display information fora party.
+type BusinessDetails = models.OCPIPartyBusinessDetails
 
-// Endpoint is one module URL you serve or consume.
-//
-// Role is "SENDER" if you provide the data, "RECEIVER" if you consume it.
-type Endpoint struct {
-	Identifier string `json:"identifier"`
-	Role       string `json:"role"`
-	URL        string `json:"url"`
-}
+// this mean a module url shown by a ocpi party
+type Endpoint = models.OCPIEndpoint
 
-// Version is one entry in the OCPI /versions discovery reply. Both fields are
-// plain lowercase JSON on the wire; the shape is fixed by the spec:
-//
-//	{"data": [{"version": "2.3.0", "url": "https://.../ocpi/2.3.0"}]}
-type Version struct {
-	Version string `json:"version"`
-	URL     string `json:"url"`
-}
+// this means one protocol version supported by a peer
+type Version = models.OCPIVersion
 
-// Credentials is the body of GET, POST and PUT on /credentials.
-type Credentials struct {
-	Token string            `json:"token"`
-	URL   string            `json:"url"`
-	Roles []CredentialsRole `json:"roles"`
-}
+// Credentials is peer registration payload exchanged by nodule
+type Credentials = models.OCPICredentials
 
-// CredentialsRole ties one party to the endpoints it serves.
-// Roles is a list because one platform can act as both CPO and eMSP.
-type CredentialsRole struct {
-	Role            string          `json:"role"` // CPO, EMSP, HUB, NAP, ...
-	BusinessDetails BusinessDetails `json:"business_details"`
-	Party           Party           `json:"party"`
-	Endpoints       []Endpoint      `json:"endpoints"`
-}
+// this means 1 role claimed by registering party
+type CredentialsRole = models.OCPIRole
 
-// Status codes from the OCPI 2.3.0 credentials module.
-// Kept here so handlers read clearly.
+// Status constants are OCPI status_code values carried inside response envelopes. These different from http status codes returned by ccho handlers
 const (
 	StatusSuccess            = 1000
-	StatusUnknownToken       = 2004
-	StatusNotEnoughInfo      = 2002
-	StatusMissingEndpoint    = 3003
-	StatusUnsupportedVersion = 3002 // no matching OCPI version / not enough information
 	StatusAlreadyRegistered  = 2001
+	StatusNotEnoughInfo      = 2002
+	StatusUnknownToken       = 2004
+	StatusUnsupportedVersion = 3002
+	StatusMissingEndpoint    = 3003
+	StatusServerError        = 3000
 )
 
-// TokenStore remembers the other party's token in memory.
-//
-// In a demo, memory is fine: the token resets when the server restarts.
-// A real implementation would store this in a database.
+// below function is implemented by the PostgreSQL repository. Plaintext tokens never cross this interface both tokens are encrypted and cpoissued token hash is retained for authentication verification
+type TokenPersistence interface {
+	LoadCPOTokenState(ctx context.Context) (Credentials, []byte, []byte, []byte, bool, error)
+	SaveCPOTokenState(ctx context.Context, peer Credentials, encryptedPeerToken, encryptedIssuedToken, issuedTokenHash []byte) error
+	DeleteCPOTokenState(ctx context.Context) error
+}
+
+// TokenStore function keeps cpo issued token and peer's credentials. With a persistence adapter, both tokens are encrypted at rest
 type TokenStore struct {
-	mu    sync.RWMutex // mu guards everything below it
-	token string       // the peer's current token (TOKEN_B or TOKEN_C)
-	peer  *Credentials // the peer's details, saved from the POST body
-	party Party        // which party owns the peer token
+	mu              sync.RWMutex
+	token           string
+	issuedTokenHash []byte
+	peer            *Credentials
+	party           Party
+	persistence     TokenPersistence
+	encryptionKey   []byte
 }
 
-// NewTokenStore returns an empty store, ready to use.
-func NewTokenStore() *TokenStore {
-	return &TokenStore{}
+// newtokenstore func creates an inmemory credentials store, so no restart persistence
+func NewTokenStore() *TokenStore { return &TokenStore{} }
+
+// this makes persistent store and restores any existingpeer registration. The same encryption key should be supplied on every restart
+func NewPersistentTokenStore(ctx context.Context, persistence TokenPersistence, encryptionKey []byte) (*TokenStore, error) {
+	if persistence == nil {
+		return nil, fmt.Errorf("CPO Credentials persistence is nil")
+	}
+	if len(encryptionKey) != security.KeySize {
+		return nil, fmt.Errorf("CPO Credentials encryption key must contain exactly %d bytes", security.KeySize)
+	}
+	store := &TokenStore{
+		persistence:   persistence,
+		encryptionKey: append([]byte(nil), encryptionKey...),
+	}
+	peer, encryptedPeerToken, encryptedIssuedToken, issuedTokenHash, found, err := persistence.LoadCPOTokenState(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("restore CPO Credentials state: %w", err)
+	}
+	if !found {
+		return store, nil
+	}
+	if len(issuedTokenHash) != 32 {
+		return nil, fmt.Errorf("persisted CPO-issued token hash must contain exactly 32 bytes")
+	}
+	peerToken, err := security.Decrypt(encryptionKey, encryptedPeerToken)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt persisted eMSP token: %w", err)
+	}
+	peer.Token = peerToken
+	if err := ValidatePeer(peer); err != nil {
+		return nil, fmt.Errorf("persisted peer Credentials are invalid: %w", err)
+	}
+	store.peer = cloneCredentials(&peer)
+	store.issuedTokenHash = append([]byte(nil), issuedTokenHash...)
+	// migration 005 adds encrypted cpo issued token storage.
+	// existing rows created before that migration have only the hash, which remains enough for authentication but cannot be reversed to construct a Credentials Getresponse.
+	// i am not rotate a token during startup.
+	if len(encryptedIssuedToken) > 0 {
+		issuedToken, err := security.Decrypt(encryptionKey, encryptedIssuedToken)
+		if err != nil {
+			return nil, fmt.Errorf("decrypt persisted CPO-issued token: %w", err)
+		}
+		if !security.VerifyToken(issuedToken, issuedTokenHash) {
+			return nil, fmt.Errorf("persisted CPO-issued token integrity check failed")
+		}
+		store.token = issuedToken
+	}
+	if len(peer.Roles) > 0 {
+		store.party = Party{CountryCode: peer.Roles[0].CountryCode, PartyID: peer.Roles[0].PartyID}
+	}
+	return store, nil
 }
 
-// GenerateToken makes a random, URL-safe token.
-//
-// Random is better than a fixed string: nobody can guess it, and two runs
-// of the server produce different tokens. 32 random bytes give 256 bits
-// of entropy, which is far more than enough for a demo.
+// this func creating a random url safe token for a peer
 func GenerateToken() (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("could not read random bytes: %w", err)
+		return "", fmt.Errorf("could not generate random token: %w", err)
 	}
-	// RawURLEncoding keeps the token free of +, / and = so it is safe
-	// inside a URL and inside an Authorization header.
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// SavePeer stores the token and details we received during POST or PUT.
+// this func replaces in memory registration, other continuing apps can use GenerateAndRememberContext
 func (s *TokenStore) SavePeer(token string, peer Credentials, party Party) error {
 	if token == "" {
 		return fmt.Errorf("peer token is empty")
@@ -115,119 +133,175 @@ func (s *TokenStore) SavePeer(token string, peer Credentials, party Party) error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.token = token
-	if len(peer.Roles) > 0 {
-		s.peer = &peer
-	}
+	s.issuedTokenHash = nil
+	s.peer = cloneCredentials(&peer)
 	s.party = party
 	return nil
 }
 
-// PeerToken returns the peer's token, or "" if we have not registered yet.
+// this func outputs cpo issued token when it is available. New continued registrations restore it from ciphertext after restart.
+// legacy registrations made before encrypted token storage can authenticate by hash but cant recover the raw token until a credentials Put rotation happens.
 func (s *TokenStore) PeerToken() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.token
 }
 
-// Peer returns a copy of the peer's details, or nil if none are saved.
-//
-// A copy is returned so callers cannot change the stored data by accident.
+// this checks candidate against active cpo issue token or its sha-256 digest
+func (s *TokenStore) MatchesIssuedToken(candidate string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.token != "" {
+		return len(candidate) == len(s.token) && subtle.ConstantTimeCompare([]byte(candidate), []byte(s.token)) == 1
+	}
+	return security.VerifyToken(candidate, s.issuedTokenHash)
+}
+
+// this func load ocpi Token authorization header and checks its raw token against in memory token
+func (s *TokenStore) MatchesIssuedAuthorization(header string) bool {
+	const prefix = "Token "
+	if !strings.HasPrefix(header, prefix) {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(header, prefix)))
+	if err != nil {
+		return false
+	}
+	return s.MatchesIssuedToken(string(raw))
+}
+
+// below function return defensive copy of role slice so callers cannot modify store's internal state
 func (s *TokenStore) Peer() *Credentials {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.peer == nil {
-		return nil
-	}
-	dup := *s.peer
-	dup.Roles = append([]CredentialsRole(nil), s.peer.Roles...)
-	return &dup
+	return cloneCredentials(s.peer)
 }
 
-// IsRegistered reports whether we already completed a handshake.
+// reporting if peer details andverifiable cpo issue token exist
 func (s *TokenStore) IsRegistered() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.token != ""
+	return s.peer != nil && (s.token != "" || len(s.issuedTokenHash) == 32)
 }
 
-// Clear forgets the peer. Used by DELETE /credentials.
+// forgetting the in memory state.
 func (s *TokenStore) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.clearLocked()
+}
+
+func (s *TokenStore) clearLocked() {
 	s.token = ""
+	s.issuedTokenHash = nil
 	s.peer = nil
 	s.party = Party{}
 }
 
-// GenerateAndRemember makes a fresh token, stores it as the peer token,
-// and returns it. This is how a Receiver produces TOKEN_C during POST.
-//
-// Returning the same value it stores avoids a class of bug where the
-// token sent back and the token remembered are different strings.
+// removing registration from postgres before clearing memory, so a database failure do not stop the live state
+func (s *TokenStore) DeletePersisted(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.persistence != nil {
+		if err := s.persistence.DeleteCPOTokenState(ctx); err != nil {
+			return fmt.Errorf("delete persisted CPO Credentials state: %w", err)
+		}
+	}
+	s.clearLocked()
+	return nil
+}
+
+// this is convenience wrapper for in memory callers
 func (s *TokenStore) GenerateAndRemember(peer Credentials, party Party) (string, error) {
-	tok, err := GenerateToken()
+	return s.GenerateAndRememberContext(context.Background(), peer, party)
+}
+
+// this func for replacement before publishing it in memory. This ordering avoids a stopped live token after database error.
+func (s *TokenStore) GenerateAndRememberContext(ctx context.Context, peer Credentials, party Party) (string, error) {
+	if peer.Token == "" {
+		return "", fmt.Errorf("peer token is empty")
+	}
+	issuedToken, err := GenerateToken()
 	if err != nil {
 		return "", err
 	}
-	if err := s.SavePeer(tok, peer, party); err != nil {
-		return "", err
+	issuedTokenHash := security.HashToken(issuedToken)
+	if s.persistence != nil {
+		encryptedPeerToken, err := security.Encrypt(s.encryptionKey, peer.Token)
+		if err != nil {
+			return "", fmt.Errorf("encrypt peer token: %w", err)
+		}
+		encryptedIssuedToken, err := security.Encrypt(s.encryptionKey, issuedToken)
+		if err != nil {
+			return "", fmt.Errorf("encrypt CPO-issued token: %w", err)
+		}
+		peerForStorage := *cloneCredentials(&peer)
+		peerForStorage.Token = ""
+		if err := s.persistence.SaveCPOTokenState(ctx, peerForStorage, encryptedPeerToken, encryptedIssuedToken, issuedTokenHash); err != nil {
+			return "", fmt.Errorf("persist CPO Credentials state: %w", err)
+		}
 	}
-	return tok, nil
+	s.mu.Lock()
+	s.token = issuedToken
+	s.issuedTokenHash = issuedTokenHash
+	s.peer = cloneCredentials(&peer)
+	s.party = party
+	s.mu.Unlock()
+	return issuedToken, nil
+}
+func cloneCredentials(peer *Credentials) *Credentials {
+	if peer == nil {
+		return nil
+	}
+	copy := *peer
+	copy.Roles = append([]models.OCPIRole(nil), peer.Roles...)
+	return &copy
 }
 
-// ValidatePeer checks a POST or PUT body for the fields the spec requires.
-//
-// Deliberately strict: a real partner sends all of these, and accepting a
-// half-filled body now means a confusing failure much later.
+// this func checking fields needed before a credentials peer is going on.
 func ValidatePeer(c Credentials) error {
 	if c.Token == "" {
 		return fmt.Errorf("token is required")
 	}
+	if len(c.Token) > 64 {
+		return fmt.Errorf("token must not exceed 64 characters")
+	}
+	for i := 0; i < len(c.Token); i++ {
+		if c.Token[i] < 0x21 || c.Token[i] > 0x7E {
+			return fmt.Errorf("token must contain only printable non-whitespace ASCII characters")
+		}
+	}
 	if c.URL == "" {
 		return fmt.Errorf("url is required")
+	}
+	if len(c.URL) > 255 {
+		return fmt.Errorf("url must not exceed 255 characters")
 	}
 	if len(c.Roles) == 0 {
 		return fmt.Errorf("at least one role is required")
 	}
-	for i, r := range c.Roles {
-		if r.Role == "" {
+	seen := make(map[string]struct{}, len(c.Roles))
+	for i, role := range c.Roles {
+		if role.Role == "" {
 			return fmt.Errorf("role %d: role is required", i)
 		}
-		if r.BusinessDetails.Name == "" {
+		if role.BusinessDetails.Name == "" {
 			return fmt.Errorf("role %d: business_details.name is required", i)
 		}
-		if r.Party.CountryCode == "" || r.Party.PartyID == "" {
-			return fmt.Errorf("role %d: party.country_code and party_id are required", i)
+		if role.PartyID == "" {
+			return fmt.Errorf("role %d: party_id is required", i)
 		}
-		if len(r.Endpoints) == 0 {
-			return fmt.Errorf("role %d: at least one endpoint is required", i)
+		if role.CountryCode == "" {
+			return fmt.Errorf("role %d: country_code is required", i)
 		}
-		for j, e := range r.Endpoints {
-			if e.Identifier == "" || e.Role == "" || e.URL == "" {
-				return fmt.Errorf("role %d endpoint %d: identifier, role and url are required", i, j)
-			}
-			if e.Role != "SENDER" && e.Role != "RECEIVER" {
-				return fmt.Errorf("role %d endpoint %d: role must be SENDER or RECEIVER", i, j)
-			}
+		key := role.Role + "|" + role.PartyID + "|" + role.CountryCode
+		if _, exists := seen[key]; exists {
+			return fmt.Errorf("role %d: duplicate role identity", i)
 		}
+		seen[key] = struct{}{}
 	}
 	return nil
 }
 
-// HasEndpoint reports whether the body lists an endpoint with the given
-// identifier. Used to answer with 3003 when a required module is missing.
-func HasEndpoint(c Credentials, identifier string) bool {
-	for _, r := range c.Roles {
-		for _, e := range r.Endpoints {
-			if e.Identifier == identifier {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// NowUTC is exported so handlers and tests format timestamps identically.
-func NowUTC() string {
-	return time.Now().UTC().Format(time.RFC3339)
-}
+// this func will give current utv timestamp in rfc3339 format for ocpi envelopes
+func NowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
