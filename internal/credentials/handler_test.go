@@ -18,12 +18,15 @@ func TestCredentialsRegistrationDiscoversPeerAndRotatesToken(t *testing.T) {
 		if got := r.Header.Get("Authorization"); got != "Token "+base64.StdEncoding.EncodeToString([]byte("TOKEN_B")) {
 			t.Errorf("unexpected peer discovery authorization header: %q", got)
 		}
+		if r.Header.Get("X-Request-ID") == "" || r.Header.Get("X-Correlation-ID") == "" {
+			t.Error("CPO peer discovery request is missing OCPI message-ID headers")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/ocpi/versions":
-			fmt.Fprintf(w, `{"status_code":1000,"timestamp":"2026-12-24T00:00:00Z","data":[{"version":"2.3.0","url":%q}]}`, "http://"+r.Host+"/ocpi/2.3.0")
-		case "/ocpi/2.3.0":
-			fmt.Fprintf(w, `{"status_code":1000,"timestamp":"2026-12-24T00:00:00Z","data":{"version":"2.3.0","endpoints":[{"identifier":"locations","role":"RECEIVER","url":%q}]}}`, "http://"+r.Host+"/ocpi/2.3.0/locations")
+			fmt.Fprintf(w, `{"status_code":1000,"timestamp":"2026-12-24T00:00:00Z","data":[{"version":"2.2.1","url":%q}]}`, "http://"+r.Host+"/ocpi/2.2.1")
+		case "/ocpi/2.2.1":
+			fmt.Fprintf(w, `{"status_code":1000,"timestamp":"2026-12-24T00:00:00Z","data":{"version":"2.2.1","endpoints":[{"identifier":"locations","role":"RECEIVER","url":%q}]}}`, "http://"+r.Host+"/ocpi/2.2.1/locations")
 		default:
 			http.NotFound(w, r)
 		}
@@ -50,16 +53,18 @@ func TestCredentialsRegistrationDiscoversPeerAndRotatesToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	post := func(method string) *httptest.ResponseRecorder {
+	request := func(method, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, credentialsRoute, strings.NewReader(string(body)))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", authorizationHeader("BOOTSTRAP_A"))
+		req.Header.Set("Authorization", authorizationHeader(token))
+		req.Header.Set("X-Request-ID", "credentials-test-request")
+		req.Header.Set("X-Correlation-ID", "credentials-test-correlation")
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 		return rec
 	}
 
-	first := post(http.MethodPost)
+	first := request(http.MethodPost, "BOOTSTRAP_A")
 	if first.Code != http.StatusOK {
 		t.Fatalf("first POST: expected 200, got %d: %s", first.Code, first.Body.String())
 	}
@@ -74,13 +79,29 @@ func TestCredentialsRegistrationDiscoversPeerAndRotatesToken(t *testing.T) {
 		t.Fatalf("unexpected first registration response: %+v", firstReply)
 	}
 	firstToken := firstReply.Data.Token
-
-	second := post(http.MethodPost)
+	getCurrent := request(http.MethodGet, firstToken)
+	if getCurrent.Code != http.StatusOK {
+		t.Fatalf("GET after registration: expected 200, got %d: %s", getCurrent.Code, getCurrent.Body.String())
+	}
+	var getReply struct {
+		Data models.OCPICredentials `json:"data"`
+	}
+	if err := json.Unmarshal(getCurrent.Body.Bytes(), &getReply); err != nil {
+		t.Fatal(err)
+	}
+	if getReply.Data.Token != firstToken {
+		t.Fatalf("GET returned %q; want the issued token", getReply.Data.Token)
+	}
+	bootstrapAttempt := request(http.MethodGet, "BOOTSTRAP_A")
+	if bootstrapAttempt.Code != http.StatusUnauthorized {
+		t.Fatalf("bootstrap token should be retired after registration; got HTTP %d", bootstrapAttempt.Code)
+	}
+	second := request(http.MethodPost, firstToken)
 	if second.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("second POST: expected 405, got %d: %s", second.Code, second.Body.String())
 	}
 
-	updated := post(http.MethodPut)
+	updated := request(http.MethodPut, firstToken)
 	if updated.Code != http.StatusOK {
 		t.Fatalf("PUT: expected 200, got %d: %s", updated.Code, updated.Body.String())
 	}
@@ -97,8 +118,7 @@ func TestCredentialsRegistrationDiscoversPeerAndRotatesToken(t *testing.T) {
 	if updatedReply.Data.Token == firstToken {
 		t.Fatal("PUT should issue a replacement token")
 	}
-
-	deleteRec := post(http.MethodDelete)
+	deleteRec := request(http.MethodDelete, updatedReply.Data.Token)
 	if deleteRec.Code != http.StatusOK {
 		t.Fatalf("DELETE: expected 200, got %d: %s", deleteRec.Code, deleteRec.Body.String())
 	}

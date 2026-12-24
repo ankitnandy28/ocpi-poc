@@ -3,7 +3,7 @@
   "info": {
     "title": "Mock CPO API",
     "version": "1.0",
-    "description": "Mock CPO application with OCPI 2.3.0 Discovery, Credentials and Locations sender modules. Both local APIs and OCPI interfaces are hosted by the same Echo server."
+    "description": "mock cpo app isimplementing the ocpi 2.2.1 discovery, credentials and locations sender interfaces. The same echo server also exposes local demonstration apis."
   },
   "host": "localhost:8081",
   "basePath": "/",
@@ -138,14 +138,45 @@
             "description": "Supported versions",
             "schema": {
               "$ref": "#/definitions/models.OCPIVersionsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
       }
     },
-    "/ocpi/2.3.0": {
+    "/ocpi/2.2.1": {
       "get": {
-        "summary": "Get OCPI 2.3.0 Version Details",
+        "summary": "Get OCPI 2.2.1 Version Details",
         "tags": [
           "discovery"
         ],
@@ -157,12 +188,43 @@
             "description": "Available OCPI modules",
             "schema": {
               "$ref": "#/definitions/models.OCPIVersionDetailsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
       }
     },
-    "/ocpi/2.3.0/credentials": {
+    "/ocpi/2.2.1/credentials": {
       "get": {
         "summary": "Get CPO Credentials",
         "tags": [
@@ -175,11 +237,27 @@
           "200": {
             "description": "CPO credentials",
             "schema": {
-              "$ref": "#/definitions/models.OCPIResponse"
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid or missing token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "500": {
+            "description": "Legacy registration has no recoverable encrypted issued token; complete an authenticated Credentials PUT rotation.",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
             }
@@ -188,6 +266,22 @@
         "security": [
           {
             "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
           }
         ]
       },
@@ -203,7 +297,17 @@
           "200": {
             "description": "Registration successful",
             "schema": {
-              "$ref": "#/definitions/models.OCPIResponse"
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
@@ -222,12 +326,32 @@
             "description": "Peer already registered; use PUT",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "502": {
             "description": "Peer discovery failed",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -244,6 +368,20 @@
             "schema": {
               "$ref": "#/definitions/models.OCPICredentials"
             }
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
           }
         ]
       },
@@ -259,7 +397,17 @@
           "200": {
             "description": "Updated credentials",
             "schema": {
-              "$ref": "#/definitions/models.OCPIResponse"
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
@@ -278,12 +426,32 @@
             "description": "No registration exists; use POST",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "502": {
             "description": "Peer discovery failed",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -300,6 +468,20 @@
             "schema": {
               "$ref": "#/definitions/models.OCPICredentials"
             }
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
           }
         ]
       },
@@ -329,10 +511,26 @@
           {
             "TokenAuth": []
           }
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
         ]
       }
     },
-    "/ocpi/2.3.0/locations": {
+    "/ocpi/2.2.1/locations": {
       "get": {
         "summary": "List OCPI locations",
         "tags": [
@@ -345,19 +543,61 @@
           "200": {
             "description": "OCPI locations page",
             "schema": {
-              "$ref": "#/definitions/models.OCPIResponse"
+              "$ref": "#/definitions/models.OCPILocationsResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              },
+              "X-Total-Count": {
+                "type": "string",
+                "description": "Number of matching Locations before pagination."
+              },
+              "X-Limit": {
+                "type": "string",
+                "description": "Page size used by this response."
+              },
+              "Link": {
+                "type": "string",
+                "description": "RFC 5988 pagination links, including rel=\"next\" when another page exists."
+              }
             }
           },
           "400": {
-            "description": "Invalid date filters",
+            "description": "Invalid date filter, offset, or limit.",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Unauthorized",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -386,7 +626,8 @@
             "in": "query",
             "type": "integer",
             "required": false,
-            "default": 0
+            "default": 0,
+            "minimum": 0
           },
           {
             "name": "limit",
@@ -394,7 +635,328 @@
             "type": "integer",
             "required": false,
             "default": 10,
-            "maximum": 100
+            "maximum": 100,
+            "minimum": 1
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/ocpi/2.2.1/locations/{location_id}": {
+      "get": {
+        "summary": "Get one OCPI Location",
+        "tags": [
+          "locations"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Requested Location object",
+            "schema": {
+              "$ref": "#/definitions/models.OCPILocationResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid OCPI message headers",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Invalid or missing OCPI credentials token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "404": {
+            "description": "Location not found",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/ocpi/2.2.1/locations/{location_id}/{evse_uid}": {
+      "get": {
+        "summary": "Get one OCPI EVSE",
+        "tags": [
+          "locations"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Requested EVSE object",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIEVSEResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid OCPI message headers",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Invalid or missing OCPI credentials token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "404": {
+            "description": "Location or EVSE not found",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "name": "evse_uid",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/ocpi/2.2.1/locations/{location_id}/{evse_uid}/{connector_id}": {
+      "get": {
+        "summary": "Get one OCPI Connector",
+        "tags": [
+          "locations"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "responses": {
+          "200": {
+            "description": "Requested Connector object",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIConnectorResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid OCPI message headers",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Invalid or missing OCPI credentials token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "404": {
+            "description": "Location, EVSE or Connector not found",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "name": "evse_uid",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "name": "connector_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "maxLength": 36
+          },
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
           }
         ]
       }
@@ -639,6 +1201,272 @@
         "data": {
           "type": "object",
           "additionalProperties": true
+        }
+      }
+    },
+    "models.OCPICredentialsReply": {
+      "type": "object",
+      "required": [
+        "status_code",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPICredentials"
+        }
+      }
+    },
+    "models.OCPILocationsResponse": {
+      "type": "object",
+      "required": [
+        "status_code",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPILocation"
+          }
+        }
+      }
+    },
+    "models.OCPILocationResponse": {
+      "type": "object",
+      "required": [
+        "status_code",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPILocation"
+        }
+      }
+    },
+    "models.OCPIEVSEResponse": {
+      "type": "object",
+      "required": [
+        "status_code",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPIEVSE"
+        }
+      }
+    },
+    "models.OCPIConnectorResponse": {
+      "type": "object",
+      "required": [
+        "status_code",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPIConnector"
+        }
+      }
+    },
+    "models.OCPILocationsReply": {
+      "type": "object",
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "models.OCPILocation": {
+      "type": "object",
+      "properties": {
+        "country_code": {
+          "type": "string"
+        },
+        "party_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "publish": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "coordinates": {
+          "$ref": "#/definitions/models.OCPICoordinates"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "evses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIEVSE"
+          }
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPICoordinates": {
+      "type": "object",
+      "properties": {
+        "latitude": {
+          "type": "string"
+        },
+        "longitude": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIEVSE": {
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIConnector"
+          }
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIConnector": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "standard": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "power_type": {
+          "type": "string"
+        },
+        "max_voltage": {
+          "type": "integer"
+        },
+        "max_amperage": {
+          "type": "integer"
+        },
+        "max_electric_power": {
+          "type": "integer"
+        },
+        "last_updated": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIImage": {
+      "type": "object",
+      "required": [
+        "url",
+        "category",
+        "type"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "thumbnail": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
         }
       }
     }

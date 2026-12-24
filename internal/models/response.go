@@ -1,6 +1,6 @@
 package models
 
-// ErrorReply is to show a standard json error response.
+// this struct is local application api's simple json error response.
 type ErrorReply struct {
 	Error string `json:"error"`
 }

@@ -1,7 +1,6 @@
 package models
 
-// OCPICredentials is the Credentials object exchanged during registration.
-// URL must point to the peer's OCPI Versions endpoint.
+// OCPICredentials is the Credentials object exchanged during registration. Url is pointing to peer's ocpi Versions endpoint.
 type OCPICredentials struct {
 	Token      string     `json:"token"`
 	URL        string     `json:"url"`
@@ -9,15 +8,14 @@ type OCPICredentials struct {
 	Roles      []OCPIRole `json:"roles"`
 }
 
-// OCPICredentialsEndpointData is retained as a descriptive alias for the
-// data returned by GET/POST/PUT on the Credentials endpoint.
+// this below is alias for data returned by GET/POST/PUT on the credentials endpoint
 type OCPICredentialsEndpointData = OCPICredentials
 
-// OCPICredentialsRequest is the payload sent by a registering party.
+// this is payload sent by registering party
 type OCPICredentialsRequest = OCPICredentials
 
-// OCPIRole identifies one role provided by an OCPI party.
-// party_id and country_code are direct fields in the role object.
+// below struct sees one role provided by an ocpi party
+// party_id and country_code are direct fields in role object
 type OCPIRole struct {
 	Role            string                   `json:"role"`
 	BusinessDetails OCPIPartyBusinessDetails `json:"business_details"`
@@ -25,23 +23,23 @@ type OCPIRole struct {
 	CountryCode     string                   `json:"country_code"`
 }
 
-// OCPICredentialsRequestRole is retained for existing registration code.
+// for existing registration code.
 type OCPICredentialsRequestRole = OCPIRole
 
-// OCPIPartyIdentity identifies an OCPI party.
+// this struct will identify a ocpi party
 type OCPIPartyIdentity struct {
 	CountryCode string `json:"country_code"`
 	PartyID     string `json:"party_id"`
 }
 
-// OCPIPartyBusinessDetails contains the human-readable party information.
+// this struct has humanreadable party information
 type OCPIPartyBusinessDetails struct {
 	Name    string     `json:"name"`
 	Website string     `json:"website,omitempty"`
 	Logo    *OCPIImage `json:"logo,omitempty"`
 }
 
-// OCPIImage describes a party logo.
+// this describe party logo
 type OCPIImage struct {
 	URL       string `json:"url"`
 	Thumbnail string `json:"thumbnail,omitempty"`
@@ -51,13 +49,13 @@ type OCPIImage struct {
 	Height    int    `json:"height,omitempty"`
 }
 
-// OCPIVersion identifies one supported OCPI version.
+// this struct is identify 1 supported ocpi version.
 type OCPIVersion struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
 }
 
-// OCPIVersionsReply is returned by GET /ocpi/versions.
+// this struct is returned by GET /ocpi/versions.
 type OCPIVersionsReply struct {
 	Status        string        `json:"status,omitempty"`
 	StatusMessage string        `json:"status_message,omitempty"`
@@ -66,20 +64,20 @@ type OCPIVersionsReply struct {
 	Data          []OCPIVersion `json:"data"`
 }
 
-// OCPIEndpoint describes one module endpoint in Version Details.
+// this explain 1 module endpoint in Version Details
 type OCPIEndpoint struct {
 	Identifier string `json:"identifier"`
 	Role       string `json:"role,omitempty"`
 	URL        string `json:"url"`
 }
 
-// OCPIVersionDetailsData is the data returned by GET /ocpi/{version}.
+// this is data returned by GET /ocpi/{version}
 type OCPIVersionDetailsData struct {
 	Version   string         `json:"version"`
 	Endpoints []OCPIEndpoint `json:"endpoints"`
 }
 
-// OCPIVersionDetailsReply wraps Version Details.
+// this wraps Version details.
 type OCPIVersionDetailsReply struct {
 	Status        string                 `json:"status,omitempty"`
 	StatusMessage string                 `json:"status_message,omitempty"`
@@ -88,7 +86,7 @@ type OCPIVersionDetailsReply struct {
 	Data          OCPIVersionDetailsData `json:"data"`
 }
 
-// OCPICredentialsReply wraps the Credentials endpoint response.
+// this struct wraps credentials endpoint response
 type OCPICredentialsReply struct {
 	Status        string                      `json:"status,omitempty"`
 	StatusMessage string                      `json:"status_message,omitempty"`

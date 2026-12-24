@@ -34,7 +34,6 @@ func TestLocationStorePutAndGetEVSE(t *testing.T) {
 		t.Fatalf("PutLocation() error = %v", err)
 	}
 	evse := testOCPIEVSE()
-
 	created, err := store.PutEVSE("IN", "ABC", "LOC001", evse)
 	if err != nil {
 		t.Fatalf("PutEVSE() error = %v", err)
@@ -63,13 +62,11 @@ func TestLocationStorePutEVSEUpdatesParentTimestamp(t *testing.T) {
 		t.Fatalf("PutLocation() error = %v", err)
 	}
 	evse := testOCPIEVSE()
-
 	_, err := store.PutEVSE("IN", "ABC", "LOC001", evse)
 	if err != nil {
 		t.Fatalf("PutEVSE() error = %v", err)
 	}
 	updatedLocation, exists := store.GetLocation("IN", "ABC", "LOC001")
-
 	if !exists {
 		t.Fatal("expected parent Location to exist")
 	}
@@ -182,7 +179,6 @@ func TestLocationStorePatchEVSERequiresLastUpdated(t *testing.T) {
 		t.Fatalf("expected ErrInvalidLocation, got %v", err)
 	}
 }
-
 func TestLocationStorePatchEVSERejectsUIDChange(t *testing.T) {
 	store := NewLocationStore()
 	if err := store.PutLocation(testOCPIStoreLocation()); err != nil {
@@ -214,7 +210,6 @@ func TestLocationStoreGetEVSEFromMissingLocation(t *testing.T) {
 		t.Fatal("expected EVSE not to exist")
 	}
 }
-
 func TestLocationStorePutEVSERequiresParentLocation(t *testing.T) {
 	store := NewLocationStore()
 	_, err := store.PutEVSE("IN", "ABC", "UNKNOWN", testOCPIEVSE())

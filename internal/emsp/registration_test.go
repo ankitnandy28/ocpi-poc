@@ -32,11 +32,11 @@ func newRegistrationTestServer(
 					"status_code": 1000,
 					"status": "Success",
 					"data": [{
-						"version": "2.3.0",
-						"url": "%s/ocpi/2.3.0"
+						"version": "2.2.1",
+						"url": "%s/ocpi/2.2.1"
 					}]
 				}`, server.URL)
-			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.3.0":
+			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.2.1":
 				fmt.Fprintf(w, `{
 					"status_code": 1000,
 					"status": "Success",
@@ -44,16 +44,16 @@ func newRegistrationTestServer(
 						"endpoints": [
 							{
 								"identifier": "credentials",
-								"url": "%s/ocpi/2.3.0/credentials"
+								"url": "%s/ocpi/2.2.1/credentials"
 							},
 							{
 								"identifier": "locations",
-								"url": "%s/ocpi/2.3.0/locations"
+								"url": "%s/ocpi/2.2.1/locations"
 							}
 						]
 					}
 				}`, server.URL, server.URL)
-			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.3.0/credentials":
+			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.2.1/credentials":
 				fmt.Fprint(w, `{
 					"status": "Success",
 					"status_code": 1000,
@@ -63,7 +63,7 @@ func newRegistrationTestServer(
 						"roles": []
 					}
 				}`)
-			case r.Method == http.MethodPost && r.URL.Path == "/ocpi/2.3.0/credentials":
+			case r.Method == http.MethodPost && r.URL.Path == "/ocpi/2.2.1/credentials":
 				postCalls++
 
 				var request models.OCPICredentialsRequest
@@ -112,7 +112,6 @@ func newRegistrationTestServer(
 							role.CountryCode,
 						)
 					}
-
 					if role.PartyID != "MSP" {
 						t.Errorf(
 							"expected party ID MSP, got %s",
@@ -129,7 +128,6 @@ func newRegistrationTestServer(
 					}`)
 					return
 				}
-
 				fmt.Fprint(w, `{
 					"status": "Success",
 					"status_code": 1000,
@@ -137,9 +135,8 @@ func newRegistrationTestServer(
 						"token": "TOKEN_C"
 					}
 				}`)
-			case r.Method == http.MethodPut && r.URL.Path == "/ocpi/2.3.0/credentials":
+			case r.Method == http.MethodPut && r.URL.Path == "/ocpi/2.2.1/credentials":
 				putCalls++
-
 				fmt.Fprint(w, `{
 					"status": "Success",
 					"status_code": 1000,
@@ -148,9 +145,8 @@ func newRegistrationTestServer(
 					}
 				}`)
 
-			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.3.0/locations":
+			case r.Method == http.MethodGet && r.URL.Path == "/ocpi/2.2.1/locations":
 				expectedAuthorization := authorizationHeader(registeredToken)
-
 				if got := r.Header.Get("Authorization"); got != expectedAuthorization {
 					t.Errorf(
 						"expected Authorization %q, got %q",
@@ -171,35 +167,28 @@ func newRegistrationTestServer(
 			}
 		},
 	))
-
 	return server, &postCalls, &putCalls
 }
 
 func TestRegisterWithInitialRegistration(t *testing.T) {
 	server, postCalls, putCalls := newRegistrationTestServer(t, false)
 	defer server.Close()
-
 	client := NewClient(time.Second)
-
 	result, err := client.RegisterWith(
 		server.URL,
 		"TOKEN_A",
 		"http://localhost:8083",
 	)
-
 	if err != nil {
 		t.Fatalf("RegisterWith returned error: %v", err)
 	}
-
 	if result.RegisteredTok != "TOKEN_C" {
 		t.Errorf("expected TOKEN_C, got %s", result.RegisteredTok)
 	}
-
 	if result.BootstrapTok != "TOKEN_A" {
 		t.Errorf("unexpected bootstrap token: %s", result.BootstrapTok)
 	}
-
-	if result.LocationsURL != server.URL+"/ocpi/2.3.0/locations" {
+	if result.LocationsURL != server.URL+"/ocpi/2.2.1/locations" {
 		t.Errorf("unexpected locations URL: %s", result.LocationsURL)
 	}
 	if *postCalls != 1 {

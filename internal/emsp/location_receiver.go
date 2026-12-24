@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"example.com/ocpi-poc/internal/models"
+	"example.com/ocpi-poc/internal/ocpi"
 
 	"github.com/labstack/echo/v5"
 )
@@ -19,32 +20,42 @@ const (
 	ocpiSuccessCode            = 1000
 	ocpiGenericClientError     = 2000
 	ocpiInvalidParameters      = 2001
+	ocpiNotEnoughInfo          = 2002
 	ocpiUnknownLocation        = 2003
+	ocpiUnknownToken           = 2004
 	ocpiGenericServerError     = 3000
-	ocpiLocationsReceiverRoute = "/ocpi/2.3.0/locations"
+	ocpiLocationsReceiverRoute = models.OCPIProtocolVersionPath + "/locations"
 	maxOCPIRequestBody         = 1024 * 1024
 )
 
+// implementing emsp side of ocpi Locations module
+// It authenticates incoming requests and delegates storage to LocationStore.
 type LocationReceiver struct {
-	store         *LocationStore
-	receiverToken string
+	store                *LocationStore
+	receiverToken        string
+	additionalAuthorizer func(string) bool
 }
 
+// creating authenticated Locations receiver. Optional authorizers allow the post-registration peer token to replace the bootstrap token.
 func NewLocationReceiver(
 	store *LocationStore,
 	receiverToken string,
+	additionalAuthorizers ...func(string) bool,
 ) *LocationReceiver {
 	if store == nil {
 		store = NewLocationStore()
 	}
-
-	return &LocationReceiver{
+	receiver := &LocationReceiver{
 		store:         store,
 		receiverToken: receiverToken,
 	}
+	if len(additionalAuthorizers) > 0 {
+		receiver.additionalAuthorizer = additionalAuthorizers[0]
+	}
+	return receiver
 }
 
-// registering ocpi locations receiver routes
+// mounting location, evse, and Connector GET/PUT/PATCH routes
 func (r *LocationReceiver) RegisterRoutes(e *echo.Echo) {
 	group := e.Group(
 		ocpiLocationsReceiverRoute,
@@ -78,92 +89,96 @@ func (r *LocationReceiver) RegisterRoutes(e *echo.Echo) {
 		"/:country_code/:party_id/:location_id/:evse_uid/:connector_id",
 		r.GetConnector,
 	)
-
 	group.PUT(
 		"/:country_code/:party_id/:location_id/:evse_uid/:connector_id",
 		r.PutConnector,
 	)
-
 	group.PATCH(
 		"/:country_code/:party_id/:location_id/:evse_uid/:connector_id",
 		r.PatchConnector,
 	)
 }
 
-// middleware is validating ocpi request ids and credentials
+// exposes receiver's ocpi authentication and message-id
+// checks for other emsp ocpi endpoints, including Versions discovery
+func (r *LocationReceiver) RequestMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return r.middleware(next)
+}
+
+// vadidating required ocpi message ids and the active receiver token
 func (r *LocationReceiver) middleware(
 	next echo.HandlerFunc,
 ) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		requestID := strings.TrimSpace(
-			c.Request().Header.Get("X-Request-ID"),
+			c.Request().Header.Get(ocpi.RequestIDHeader),
 		)
 		correlationID := strings.TrimSpace(
-			c.Request().Header.Get("X-Correlation-ID"),
+			c.Request().Header.Get(ocpi.CorrelationIDHeader),
 		)
-		// ocpi responses must echo corresponding request ids.
-		if requestID != "" {
-			c.Response().Header().Set("X-Request-ID", requestID)
-		}
-		if correlationID != "" {
-			c.Response().Header().Set("X-Correlation-ID", correlationID)
-		}
 		if requestID == "" || correlationID == "" {
 			return r.writeResponse(
 				c,
 				http.StatusBadRequest,
-				ocpiInvalidParameters,
+				ocpiNotEnoughInfo,
 				"X-Request-ID and X-Correlation-ID are required",
 				nil,
 			)
 		}
-
 		if !r.authorized(c.Request().Header.Get("Authorization")) {
+			// configuratio nmodule 401 responses omit message routing headers. Locations datamodule errors echo the ids when they were supplied.
+			if !isEMSPConfigurationModulePath(c.Path()) {
+				c.Response().Header().Set(ocpi.RequestIDHeader, requestID)
+				c.Response().Header().Set(ocpi.CorrelationIDHeader, correlationID)
+			}
 			return r.writeResponse(
 				c,
 				http.StatusUnauthorized,
-				ocpiGenericClientError,
+				ocpiUnknownToken,
 				"Invalid or missing OCPI credentials token",
 				nil,
 			)
 		}
-
+		// Successful requests is echoing both message ids as required by ocpi
+		c.Response().Header().Set(ocpi.RequestIDHeader, requestID)
+		c.Response().Header().Set(ocpi.CorrelationIDHeader, correlationID)
 		return next(c)
 	}
 }
 
-// authorized validates ocpi authorization header.
-// raw credentials token is base 64 encodingin http header.
+func isEMSPConfigurationModulePath(path string) bool {
+	return path == models.OCPIProtocolVersionsPath || path == models.OCPIProtocolVersionPath
+}
+
+// authorized validates ocpi authorization header. The Token scheme carries raw token as standard Base64, so decode it before comparing the secret
 func (r *LocationReceiver) authorized(header string) bool {
+	if r.additionalAuthorizer != nil {
+		return r.additionalAuthorizer(header)
+	}
 	if strings.TrimSpace(r.receiverToken) == "" {
 		return false
 	}
-
 	parts := strings.Fields(header)
 
 	if len(parts) != 2 ||
 		!strings.EqualFold(parts[0], "Token") {
 		return false
 	}
-
 	decodedToken, err := base64.StdEncoding.DecodeString(parts[1])
 	if err != nil {
 		return false
 	}
-
 	expectedToken := []byte(r.receiverToken)
-
 	if len(decodedToken) != len(expectedToken) {
 		return false
 	}
-
 	return subtle.ConstantTimeCompare(
 		decodedToken,
 		expectedToken,
 	) == 1
 }
 
-// creating standard ocpi response envelope
+// writeResponse wraps data or ocpi error in standard response envelope
 func (r *LocationReceiver) writeResponse(
 	c *echo.Context,
 	httpStatus int,
@@ -179,11 +194,10 @@ func (r *LocationReceiver) writeResponse(
 		),
 		Data: data,
 	}
-
 	return c.JSON(httpStatus, response)
 }
 
-// getting lcation from emsp's receiver store
+// returning Location identified by country, party, and Location id
 func (r *LocationReceiver) GetLocation(c *echo.Context) error {
 	location, exists := r.store.GetLocation(
 		c.Param("country_code"),
@@ -208,17 +222,16 @@ func (r *LocationReceiver) GetLocation(c *echo.Context) error {
 	)
 }
 
-// below function is createing or replacing a complete location object
+// crating new Location or replacing complete existing object
+// The identity in json body must match the 3 identity path parameters
 func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 	var location models.OCPILocation
-
 	decoder := json.NewDecoder(
 		io.LimitReader(
 			c.Request().Body,
 			maxOCPIRequestBody,
 		),
 	)
-
 	if err := decoder.Decode(&location); err != nil {
 		return r.writeResponse(
 			c,
@@ -229,18 +242,15 @@ func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 		)
 	}
 
-	// normalising identity values
+	// normalize case and whitespace before comparing the body identity with the url
 	location.CountryCode = strings.ToUpper(
 		strings.TrimSpace(location.CountryCode),
 	)
-
 	location.PartyID = strings.ToUpper(
 		strings.TrimSpace(location.PartyID),
 	)
-
 	location.ID = strings.TrimSpace(location.ID)
-
-	// identity in url should to match object body
+	// the url is authoritative for routing, reject a body that names another object
 	if location.CountryCode != strings.ToUpper(c.Param("country_code")) ||
 		location.PartyID != strings.ToUpper(c.Param("party_id")) ||
 		location.ID != c.Param("location_id") {
@@ -253,13 +263,12 @@ func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 		)
 	}
 
-	// finding if this is a new Location or a replacement
+	// ocpi uses http 201 for a new object and http 200 for a replacement
 	_, existed := r.store.GetLocation(
 		location.CountryCode,
 		location.PartyID,
 		location.ID,
 	)
-
 	if err := r.store.PutLocation(location); err != nil {
 		if errors.Is(err, ErrInvalidLocation) {
 			return r.writeResponse(
@@ -270,7 +279,6 @@ func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 				nil,
 			)
 		}
-
 		return r.writeResponse(
 			c,
 			http.StatusInternalServerError,
@@ -279,13 +287,10 @@ func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 			nil,
 		)
 	}
-
 	httpStatus := http.StatusCreated
-
 	if existed {
 		httpStatus = http.StatusOK
 	}
-
 	return r.writeResponse(
 		c,
 		httpStatus,
@@ -295,7 +300,7 @@ func (r *LocationReceiver) PutLocation(c *echo.Context) error {
 	)
 }
 
-// appleing partial update to existing location.
+// applying partial json update to an existing Location. Fields removved from request remain unchanged, the store enforcing last_updated
 func (r *LocationReceiver) PatchLocation(c *echo.Context) error {
 	patchJSON, err := io.ReadAll(
 		io.LimitReader(
@@ -312,14 +317,12 @@ func (r *LocationReceiver) PatchLocation(c *echo.Context) error {
 			nil,
 		)
 	}
-
 	_, err = r.store.PatchLocation(
 		c.Param("country_code"),
 		c.Param("party_id"),
 		c.Param("location_id"),
 		patchJSON,
 	)
-
 	if err != nil {
 		if errors.Is(err, ErrLocationNotFound) {
 			return r.writeResponse(
@@ -330,7 +333,6 @@ func (r *LocationReceiver) PatchLocation(c *echo.Context) error {
 				nil,
 			)
 		}
-
 		if errors.Is(err, ErrInvalidLocation) {
 			return r.writeResponse(
 				c,
@@ -357,7 +359,7 @@ func (r *LocationReceiver) PatchLocation(c *echo.Context) error {
 	)
 }
 
-// gettingevse from its parent location
+// returning one evse from the specified parent Location.
 func (r *LocationReceiver) GetEVSE(c *echo.Context) error {
 	evse, exists := r.store.GetEVSE(
 		c.Param("country_code"),
@@ -365,7 +367,6 @@ func (r *LocationReceiver) GetEVSE(c *echo.Context) error {
 		c.Param("location_id"),
 		c.Param("evse_uid"),
 	)
-
 	if !exists {
 		return r.writeResponse(
 			c,
@@ -375,7 +376,6 @@ func (r *LocationReceiver) GetEVSE(c *echo.Context) error {
 			nil,
 		)
 	}
-
 	return r.writeResponse(
 		c,
 		http.StatusOK,
@@ -385,17 +385,15 @@ func (r *LocationReceiver) GetEVSE(c *echo.Context) error {
 	)
 }
 
-// creating or replacing an evse inside a existing location
+// creating or replaces a evse inside an existing Location
 func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 	var evse models.OCPIEVSE
-
 	decoder := json.NewDecoder(
 		io.LimitReader(
 			c.Request().Body,
 			maxOCPIRequestBody,
 		),
 	)
-
 	if err := decoder.Decode(&evse); err != nil {
 		return r.writeResponse(
 			c,
@@ -405,10 +403,8 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 			nil,
 		)
 	}
-
 	evse.UID = strings.TrimSpace(evse.UID)
-
-	// uid in the body should match url
+	// evse uid in the body must match the uid addressed by url
 	if evse.UID == "" || evse.UID != c.Param("evse_uid") {
 		return r.writeResponse(
 			c,
@@ -418,15 +414,13 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 			nil,
 		)
 	}
-
-	// returning true when new evse was created
+	// return http 201 for a newly created evse and http 200 for a replacement
 	created, err := r.store.PutEVSE(
 		c.Param("country_code"),
 		c.Param("party_id"),
 		c.Param("location_id"),
 		evse,
 	)
-
 	if err != nil {
 		if errors.Is(err, ErrLocationNotFound) {
 			return r.writeResponse(
@@ -437,7 +431,6 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 				nil,
 			)
 		}
-
 		if errors.Is(err, ErrInvalidLocation) {
 			return r.writeResponse(
 				c,
@@ -447,7 +440,6 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 				nil,
 			)
 		}
-
 		return r.writeResponse(
 			c,
 			http.StatusInternalServerError,
@@ -456,13 +448,10 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 			nil,
 		)
 	}
-
 	httpStatus := http.StatusOK
-
 	if created {
 		httpStatus = http.StatusCreated
 	}
-
 	return r.writeResponse(
 		c,
 		httpStatus,
@@ -472,7 +461,7 @@ func (r *LocationReceiver) PutEVSE(c *echo.Context) error {
 	)
 }
 
-// adding some update to existing evse
+// applying supplied fields to existing evse without replacing fields that peer omitted from partial update body
 func (r *LocationReceiver) PatchEVSE(c *echo.Context) error {
 	patchJSON, err := io.ReadAll(
 		io.LimitReader(
@@ -532,7 +521,7 @@ func (r *LocationReceiver) PatchEVSE(c *echo.Context) error {
 	)
 }
 
-// getting connector from its parent evse.
+// returning one Connector using its full location/evse identity path.
 func (r *LocationReceiver) GetConnector(c *echo.Context) error {
 	connector, exists := r.store.GetConnector(
 		c.Param("country_code"),
@@ -559,10 +548,9 @@ func (r *LocationReceiver) GetConnector(c *echo.Context) error {
 	)
 }
 
-// creating or replacing connector inside existing evse
+// create or replace a connector under an existing evse
 func (r *LocationReceiver) PutConnector(c *echo.Context) error {
 	var connector models.OCPIConnector
-
 	decoder := json.NewDecoder(
 		io.LimitReader(
 			c.Request().Body,
@@ -579,8 +567,7 @@ func (r *LocationReceiver) PutConnector(c *echo.Context) error {
 		)
 	}
 	connector.ID = strings.TrimSpace(connector.ID)
-
-	// cojnected id in the body should match the url.
+	// connector id in body must match id addressed by the url
 	if connector.ID == "" ||
 		connector.ID != c.Param("connector_id") {
 		return r.writeResponse(
@@ -627,7 +614,6 @@ func (r *LocationReceiver) PutConnector(c *echo.Context) error {
 		)
 	}
 	httpStatus := http.StatusOK
-
 	if created {
 		httpStatus = http.StatusCreated
 	}
@@ -640,7 +626,7 @@ func (r *LocationReceiver) PutConnector(c *echo.Context) error {
 	)
 }
 
-// halfway updating existing connector
+// applying partial update to existing connector
 func (r *LocationReceiver) PatchConnector(c *echo.Context) error {
 	patchJSON, err := io.ReadAll(
 		io.LimitReader(
@@ -648,7 +634,6 @@ func (r *LocationReceiver) PatchConnector(c *echo.Context) error {
 			maxOCPIRequestBody,
 		),
 	)
-
 	if err != nil {
 		return r.writeResponse(
 			c,
@@ -666,7 +651,6 @@ func (r *LocationReceiver) PatchConnector(c *echo.Context) error {
 		c.Param("connector_id"),
 		patchJSON,
 	)
-
 	if err != nil {
 		if errors.Is(err, ErrLocationNotFound) ||
 			errors.Is(err, ErrEVSENotFound) ||
@@ -679,7 +663,6 @@ func (r *LocationReceiver) PatchConnector(c *echo.Context) error {
 				nil,
 			)
 		}
-
 		if errors.Is(err, ErrInvalidLocation) {
 			return r.writeResponse(
 				c,

@@ -22,14 +22,11 @@ func testOCPIConnector() models.OCPIConnector {
 
 func setupConnectorTestStore(t *testing.T) *LocationStore {
 	t.Helper()
-
 	store := NewLocationStore()
-
 	if err := store.PutLocation(testOCPIStoreLocation()); err != nil {
 		t.Fatalf("PutLocation() error = %v", err)
 	}
-	// creating parent evse without connectors
-	// Connector tests will insert their own connectors
+	// create parent evse without Connectors so the store test controls the child data. Connector tests will insert their own connectors
 	evse := testOCPIEVSE()
 	evse.Connectors = nil
 	if _, err := store.PutEVSE(
@@ -91,13 +88,10 @@ func TestLocationStorePutConnectorUpdatesParentTimestamps(t *testing.T) {
 			expectedTimestamp,
 		)
 	}
-
 	location, exists := store.GetLocation("IN", "ABC", "LOC001")
-
 	if !exists {
 		t.Fatal("expected Location to exist")
 	}
-
 	if location.LastUpdated != expectedTimestamp {
 		t.Errorf(
 			"Location timestamp = %q, want %q",
@@ -113,7 +107,6 @@ func TestLocationStorePutConnectorReplacesExisting(t *testing.T) {
 	created, err := store.PutConnector(
 		"IN", "ABC", "LOC001", "EVSE001", connector,
 	)
-
 	if err != nil {
 		t.Fatalf("initial PutConnector() error = %v", err)
 	}
@@ -122,7 +115,6 @@ func TestLocationStorePutConnectorReplacesExisting(t *testing.T) {
 	}
 	connector.MaxAmperage = 16
 	connector.LastUpdated = "2026-12-23T11:00:00Z"
-
 	created, err = store.PutConnector(
 		"IN", "ABC", "LOC001", "EVSE001", connector,
 	)
@@ -244,7 +236,6 @@ func TestLocationStorePatchConnectorRequiresLastUpdated(t *testing.T) {
 		t.Fatalf("expected ErrInvalidLocation, got %v", err)
 	}
 }
-
 func TestLocationStorePatchConnectorRejectsIDChange(t *testing.T) {
 	store := setupConnectorTestStore(t)
 	if _, err := store.PutConnector(
@@ -285,7 +276,6 @@ func TestLocationStorePutConnectorRequiresParentEVSE(t *testing.T) {
 
 func TestLocationStorePatchConnectorRequiresExistingConnector(t *testing.T) {
 	store := setupConnectorTestStore(t)
-
 	_, err := store.PatchConnector(
 		"IN",
 		"ABC",

@@ -8,7 +8,7 @@ import (
 	"example.com/ocpi-poc/internal/models"
 )
 
-// getting one evse from its parent location
+// finding an evse inside the specified Location.
 func (s *LocationStore) GetEVSE(
 	countryCode string,
 	partyID string,
@@ -21,26 +21,22 @@ func (s *LocationStore) GetEVSE(
 
 	key := locationKey(countryCode, partyID, locationID)
 	evseUID = strings.TrimSpace(evseUID)
-
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
 	location, exists := s.locations[key]
 	if !exists {
 		return models.OCPIEVSE{}, false
 	}
-
 	for _, evse := range location.EVSEs {
 		if evse.UID == evseUID {
 			return cloneEVSE(evse), true
 		}
 	}
-
 	return models.OCPIEVSE{}, false
 }
 
-// creating or replacing one evse inside an existing location.
-// This teturn true when new evse was created
+// creating evse or replaces the matching uid inside an existing location.
+// the returned bool is true only when a new EVSE was inserted
 func (s *LocationStore) PutEVSE(
 	countryCode string,
 	partyID string,
@@ -54,18 +50,15 @@ func (s *LocationStore) PutEVSE(
 	partyID = strings.ToUpper(strings.TrimSpace(partyID))
 	locationID = strings.TrimSpace(locationID)
 	evse.UID = strings.TrimSpace(evse.UID)
-
 	if err := validateLocationIdentity(countryCode, partyID, locationID); err != nil {
 		return false, err
 	}
-
 	if evse.UID == "" {
 		return false, fmt.Errorf("%w: EVSE uid cannot be empty", ErrInvalidLocation)
 	}
 	if err := validateLastUpdated(evse.LastUpdated); err != nil {
 		return false, err
 	}
-
 	key := locationKey(countryCode, partyID, locationID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -73,29 +66,35 @@ func (s *LocationStore) PutEVSE(
 	if !exists {
 		return false, ErrLocationNotFound
 	}
+	location = cloneLocation(location)
 	for i := range location.EVSEs {
 		if location.EVSEs[i].UID == evse.UID {
-			// replacing existing evse
+			// Replace the EVSE with the same UID rather than creating a duplicate.
 			location.EVSEs[i] = cloneEVSE(evse)
 
-			// update parent location timestamp
+			// Propagate the child timestamp to the parent Location.
 			location.LastUpdated = evse.LastUpdated
-
+			if err := s.persist(location); err != nil {
+				return false, err
+			}
 			s.locations[key] = location
 			return false, nil
 		}
 	}
 
-	// adding new evse.
+	// No matching UID exists, so append a new EVSE to the Location.
 	location.EVSEs = append(location.EVSEs, cloneEVSE(evse))
-	// updateing parent location timestamp
+	// Keep the parent Location's last_updated value at least as recent as this EVSE.
 	location.LastUpdated = evse.LastUpdated
+	if err := s.persist(location); err != nil {
+		return false, err
+	}
 	s.locations[key] = location
 	return true, nil
 }
 
-// halfly updating existing evse
-// Fields omitted from PATCH body will stay not changed
+// PatchEVSE applies only the fields supplied in the JSON Merge Patch body.
+// Fields omitted from the patch retain their current values.
 func (s *LocationStore) PatchEVSE(
 	countryCode string,
 	partyID string,
@@ -106,7 +105,6 @@ func (s *LocationStore) PatchEVSE(
 	if s == nil {
 		return models.OCPIEVSE{}, fmt.Errorf("location store is not initialized")
 	}
-
 	countryCode = strings.ToUpper(strings.TrimSpace(countryCode))
 	partyID = strings.ToUpper(strings.TrimSpace(partyID))
 	locationID = strings.TrimSpace(locationID)
@@ -121,7 +119,7 @@ func (s *LocationStore) PatchEVSE(
 		)
 	}
 
-	// checking that PATCH is not an empty json object and contains compulsory last_updated property
+	// Reject an empty PATCH and require last_updated before applying any changes.
 	var patchFields map[string]json.RawMessage
 	if err := json.Unmarshal(patchJSON, &patchFields); err != nil {
 		return models.OCPIEVSE{}, fmt.Errorf(
@@ -145,36 +143,30 @@ func (s *LocationStore) PatchEVSE(
 			ErrInvalidLocation,
 		)
 	}
-
 	var lastUpdated string
-
 	if err := json.Unmarshal(lastUpdatedRaw, &lastUpdated); err != nil {
 		return models.OCPIEVSE{}, fmt.Errorf(
 			"%w: invalid EVSE last_updated",
 			ErrInvalidLocation,
 		)
 	}
-
 	if err := validateLastUpdated(lastUpdated); err != nil {
 		return models.OCPIEVSE{}, err
 	}
-
 	key := locationKey(countryCode, partyID, locationID)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
 	location, exists := s.locations[key]
 	if !exists {
 		return models.OCPIEVSE{}, ErrLocationNotFound
 	}
-
+	location = cloneLocation(location)
 	for i := range location.EVSEs {
 		if location.EVSEs[i].UID != evseUID {
 			continue
 		}
 		current := location.EVSEs[i]
-		// merging only fields supplied by PATCH request.
+		// merge only fields present in Patch body, removed fields keep their values
 		currentJSON, err := json.Marshal(current)
 		if err != nil {
 			return models.OCPIEVSE{}, fmt.Errorf(
@@ -189,7 +181,6 @@ func (s *LocationStore) PatchEVSE(
 				err,
 			)
 		}
-
 		for field, value := range patchFields {
 			mergedFields[field] = value
 		}
@@ -208,7 +199,7 @@ func (s *LocationStore) PatchEVSE(
 				err,
 			)
 		}
-		// evse uid is its identity and cannot be changed
+		// evse uid is part of the resource identity and cannot be changed through Patch.
 		if updated.UID != evseUID {
 			return models.OCPIEVSE{}, fmt.Errorf(
 				"%w: EVSE uid cannot be changed through PATCH",
@@ -220,8 +211,11 @@ func (s *LocationStore) PatchEVSE(
 		}
 
 		location.EVSEs[i] = cloneEVSE(updated)
-		// updating parent Location timestamp as needed by ocpi.
+		// keeping parent Location timestamp aligned with updated evse timestamp
 		location.LastUpdated = updated.LastUpdated
+		if err := s.persist(location); err != nil {
+			return models.OCPIEVSE{}, err
+		}
 		s.locations[key] = location
 		return cloneEVSE(updated), nil
 	}
@@ -232,7 +226,7 @@ func (s *LocationStore) PatchEVSE(
 	)
 }
 
-// stopping callers from modifying stored connector slices
+// copying connector slice so callers cannot mutate stored data
 func cloneEVSE(evse models.OCPIEVSE) models.OCPIEVSE {
 	cloned := evse
 	if evse.Connectors != nil {

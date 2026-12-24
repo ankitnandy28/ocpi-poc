@@ -9,7 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// creating parent location and evse without connectors
+// creating parent location and evse, this test supplies the connector
 func setupConnectorReceiverTest(t *testing.T) (*echo.Echo, string) {
 	t.Helper()
 	e := newTestLocationReceiverServer()
@@ -19,7 +19,7 @@ func setupConnectorReceiverTest(t *testing.T) (*echo.Echo, string) {
 	if err != nil {
 		t.Fatalf("marshal Location: %v", err)
 	}
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 
 	locationResponse := performReceiverRequest(
 		e,
@@ -36,14 +36,13 @@ func setupConnectorReceiverTest(t *testing.T) (*echo.Echo, string) {
 		)
 	}
 
-	// removing existing connectors so test can make its own.
+	// remove seeded Connectors so the test controls the exact starting state
 	evse := testOCPIEVSE()
 	evse.Connectors = nil
 	evseBody, err := json.Marshal(evse)
 	if err != nil {
 		t.Fatalf("marshal EVSE: %v", err)
 	}
-
 	evsePath := locationPath + "/EVSE001"
 	evseResponse := performReceiverRequest(
 		e,
@@ -62,7 +61,6 @@ func setupConnectorReceiverTest(t *testing.T) (*echo.Echo, string) {
 
 	return e, evsePath
 }
-
 func TestLocationReceiverPutAndGetConnector(t *testing.T) {
 	e, evsePath := setupConnectorReceiverTest(t)
 
@@ -73,7 +71,6 @@ func TestLocationReceiverPutAndGetConnector(t *testing.T) {
 		t.Fatalf("marshal Connector: %v", err)
 	}
 	connectorPath := evsePath + "/1"
-
 	putResponse := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -82,7 +79,6 @@ func TestLocationReceiverPutAndGetConnector(t *testing.T) {
 		true,
 		true,
 	)
-
 	if putResponse.Code != http.StatusCreated {
 		t.Fatalf(
 			"Connector PUT status = %d, want %d. Body: %s",
@@ -176,7 +172,7 @@ func TestLocationReceiverPatchConnector(t *testing.T) {
 			patchResponse.Body.String(),
 		)
 	}
-	// verify the connector
+	// i check that connector was stored with expected fields
 	getConnectorResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -188,7 +184,6 @@ func TestLocationReceiverPatchConnector(t *testing.T) {
 	var connectorResult struct {
 		Data models.OCPIConnector `json:"data"`
 	}
-
 	if err := json.Unmarshal(
 		getConnectorResponse.Body.Bytes(),
 		&connectorResult,
@@ -201,8 +196,7 @@ func TestLocationReceiverPatchConnector(t *testing.T) {
 			connectorResult.Data.MaxAmperage,
 		)
 	}
-
-	// Verify the parent EVSE timestamp.
+	// checking the parent evse timestamp
 	getEVSEResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -214,7 +208,6 @@ func TestLocationReceiverPatchConnector(t *testing.T) {
 	var evseResult struct {
 		Data models.OCPIEVSE `json:"data"`
 	}
-
 	if err := json.Unmarshal(
 		getEVSEResponse.Body.Bytes(),
 		&evseResult,
@@ -230,8 +223,8 @@ func TestLocationReceiverPatchConnector(t *testing.T) {
 		)
 	}
 
-	// verifing parent location timestamp
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	// check that parent Location timestamp was updated
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	getLocationResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -265,8 +258,7 @@ func TestLocationReceiverConnectorRejectsIDMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal Connector: %v", err)
 	}
-
-	// URL says Connector 2, body says Connector 1.
+	// url says connector 2, body says connector 1.
 	response := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -275,7 +267,6 @@ func TestLocationReceiverConnectorRejectsIDMismatch(t *testing.T) {
 		true,
 		true,
 	)
-
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf(
 			"status = %d, want %d. Body: %s",
@@ -288,13 +279,12 @@ func TestLocationReceiverConnectorRejectsIDMismatch(t *testing.T) {
 
 func TestLocationReceiverConnectorRequiresParentEVSE(t *testing.T) {
 	e := newTestLocationReceiverServer()
-
 	location := testOCPIStoreLocation()
 	body, err := json.Marshal(location)
 	if err != nil {
 		t.Fatalf("marshal Location: %v", err)
 	}
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	response := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -311,7 +301,7 @@ func TestLocationReceiverConnectorRequiresParentEVSE(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal Connector: %v", err)
 	}
-	// parent evse does not exist
+	// connector cannot be created when its parent evse is missing
 	connectorPath := locationPath + "/UNKNOWN_EVSE/1"
 	connectorResponse := performReceiverRequest(
 		e,

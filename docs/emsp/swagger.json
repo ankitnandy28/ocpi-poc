@@ -3,7 +3,7 @@
   "info": {
     "title": "Mock eMSP API",
     "version": "1.0",
-    "description": "Mock eMSP running on Echo. Exposes OCPI Discovery and Locations receiver endpoints, and local demonstration endpoints for registration state and retrieving CPO locations."
+    "description": "Mock eMSP running on Echo. Exposes symmetric OCPI Credentials, Discovery and Locations receiver endpoints, and local demonstration endpoints."
   },
   "host": "localhost:8083",
   "basePath": "/",
@@ -22,6 +22,9 @@
     },
     {
       "name": "locations-receiver"
+    },
+    {
+      "name": "credentials"
     }
   ],
   "securityDefinitions": {
@@ -119,12 +122,43 @@
             "description": "Supported versions",
             "schema": {
               "$ref": "#/definitions/models.OCPIVersionsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
       }
     },
-    "/ocpi/2.3.0": {
+    "/ocpi/2.2.1": {
       "get": {
         "summary": "Get eMSP OCPI Version Details",
         "tags": [
@@ -138,12 +172,43 @@
             "description": "Available modules",
             "schema": {
               "$ref": "#/definitions/models.OCPIVersionDetailsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
       }
     },
-    "/ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}": {
+    "/ocpi/2.2.1/locations/{country_code}/{party_id}/{location_id}": {
       "get": {
         "summary": "Get received OCPI location",
         "tags": [
@@ -157,24 +222,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -231,24 +336,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -313,24 +458,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -383,7 +568,7 @@
         ]
       }
     },
-    "/ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}/{evse_uid}": {
+    "/ocpi/2.2.1/locations/{country_code}/{party_id}/{location_id}/{evse_uid}": {
       "get": {
         "summary": "Get received EVSE",
         "tags": [
@@ -397,24 +582,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -477,24 +702,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -565,24 +830,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -641,7 +946,7 @@
         ]
       }
     },
-    "/ocpi/2.3.0/locations/{country_code}/{party_id}/{location_id}/{evse_uid}/{connector_id}": {
+    "/ocpi/2.2.1/locations/{country_code}/{party_id}/{location_id}/{evse_uid}/{connector_id}": {
       "get": {
         "summary": "Get received connector",
         "tags": [
@@ -655,24 +960,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -741,24 +1086,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -835,24 +1220,64 @@
             "description": "OCPI success",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "400": {
             "description": "Invalid OCPI request or missing headers",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "401": {
             "description": "Invalid receiver token",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           },
           "404": {
             "description": "Resource not found",
             "schema": {
               "$ref": "#/definitions/models.OCPIResponse"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
             }
           }
         },
@@ -913,6 +1338,286 @@
             "schema": {
               "$ref": "#/definitions/models.OCPIConnector"
             }
+          }
+        ]
+      }
+    },
+    "/ocpi/2.2.1/credentials": {
+      "get": {
+        "summary": "Get eMSP credentials",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credentials to access the eMSP platform",
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request headers",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unknown token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Register a peer with the eMSP",
+        "tags": [
+          "credentials"
+        ],
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "name": "credentials",
+            "in": "body",
+            "required": true,
+            "description": "Peer credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentials"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credentials exchange completed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Credentials object",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unknown token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "405": {
+            "description": "Peer is already registered; use PUT",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "502": {
+            "description": "Peer endpoint discovery failed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Update peer credentials at the eMSP",
+        "tags": [
+          "credentials"
+        ],
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "name": "credentials",
+            "in": "body",
+            "required": true,
+            "description": "Updated peer credentials",
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentials"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credentials updated and token rotated",
+            "schema": {
+              "$ref": "#/definitions/models.OCPICredentialsReply"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "type": "string",
+                "description": "Echoes the X-Request-ID from the request."
+              },
+              "X-Correlation-ID": {
+                "type": "string",
+                "description": "Echoes the X-Correlation-ID from the request."
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Credentials object",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unknown token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "405": {
+            "description": "Peer is not registered; use POST",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "502": {
+            "description": "Peer endpoint discovery failed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete eMSP peer Credentials registration",
+        "tags": [
+          "credentials"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "type": "string",
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Unique OCPI request identifier. The response echoes this value.",
+            "required": true
+          },
+          {
+            "type": "string",
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "description": "OCPI correlation identifier. The response echoes this value.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Peer registration removed",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "400": {
+            "description": "Invalid request headers",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          },
+          "401": {
+            "description": "Unknown token",
+            "schema": {
+              "$ref": "#/definitions/models.OCPIResponse"
+            }
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
           }
         ]
       }
@@ -1157,6 +1862,116 @@
         },
         "last_updated": {
           "type": "string"
+        }
+      }
+    },
+    "models.OCPICredentials": {
+      "type": "object",
+      "required": [
+        "token",
+        "url",
+        "roles"
+      ],
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "hub_party_id": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.OCPIRole"
+          }
+        }
+      }
+    },
+    "models.OCPIRole": {
+      "type": "object",
+      "required": [
+        "role",
+        "business_details",
+        "party_id",
+        "country_code"
+      ],
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "business_details": {
+          "$ref": "#/definitions/models.OCPIPartyBusinessDetails"
+        },
+        "party_id": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string"
+        }
+      }
+    },
+    "models.OCPIPartyBusinessDetails": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        },
+        "logo": {
+          "$ref": "#/definitions/models.OCPIImage"
+        }
+      }
+    },
+    "models.OCPIImage": {
+      "type": "object",
+      "required": [
+        "url",
+        "category",
+        "type"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "thumbnail": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      }
+    },
+    "models.OCPICredentialsReply": {
+      "type": "object",
+      "properties": {
+        "status_code": {
+          "type": "integer"
+        },
+        "status_message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/definitions/models.OCPICredentials"
         }
       }
     }

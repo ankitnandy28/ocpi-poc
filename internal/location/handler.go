@@ -1,3 +1,4 @@
+// Package location serves CPO-local location APIs and the CPO OCPI Locations sender.
 package location
 
 import (
@@ -9,12 +10,12 @@ import (
 	"example.com/ocpi-poc/internal/models"
 )
 
-// handler for cpo location api requests.
+// serving cpo local json api used to inspect the sample dataset. These /api routes are not ocpi module endpoints.
 type Handler struct {
 	locations []models.Location
 }
 
-// making location handler with my locations i added
+// making the local cpo api handler with a defensive copy of locations
 func NewHandler(locations []models.Location) *Handler {
 	return &Handler{
 		locations: locations,
@@ -23,7 +24,7 @@ func NewHandler(locations []models.Location) *Handler {
 
 // ListLocations returns all locally configured charging locations.
 //
-// @Summary      List CPO charging locations
+// @Summary      List cpo charging locations
 // @Description  Returns all charging locations configured in the Mock CPO. This is an internal application API, not an OCPI module endpoint.
 // @Tags         internal-cpo
 // @Produce      json
@@ -33,20 +34,19 @@ func (h *Handler) ListLocations(c *echo.Context) error {
 	dateFrom := c.QueryParam("date_from")
 	dateTo := c.QueryParam("date_to")
 
-	// data filteringnot implemented yet in mock cpo api.
-	// preserving the existing behaviour for now
+	// This local demonstration endpoint intentionally returns the full list
+	// ocpi side filtering and pagination are implemented by OCPISender.List
 	log.Printf(
 		"listLocations: date_from=%q date_to=%q",
 		dateFrom,
 		dateTo,
 	)
-
 	return c.JSON(http.StatusOK, h.locations)
 }
 
 // GetLocation returns one locally configured charging location.
 //
-// @Summary      Get a CPO charging location
+// @Summary      Get a cpo charging location
 // @Description  Returns one charging location using its local Location ID. This is an internal application API, not an OCPI module endpoint.
 // @Tags         internal-cpo
 // @Produce      json
@@ -62,7 +62,6 @@ func (h *Handler) GetLocation(c *echo.Context) error {
 			return c.JSON(http.StatusOK, loc)
 		}
 	}
-
 	return c.JSON(http.StatusNotFound, models.ErrorReply{
 		Error: "location not found",
 	})

@@ -1,6 +1,7 @@
+// models package has shared domain objects and ocpi request/response dtos.
 package models
 
-// location represents a charging station site containing one or more evsess.
+// location is charging site containing one or more EVSEs
 type Location struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`

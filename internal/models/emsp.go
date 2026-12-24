@@ -1,6 +1,6 @@
 package models
 
-// OCPILocationsReply is the OCPI response returned when retrieving locations.
+// ocpi response returned when getting locations
 type OCPILocationsReply struct {
 	StatusCode    int              `json:"status_code"`
 	StatusMessage string           `json:"status_message"`
@@ -8,7 +8,7 @@ type OCPILocationsReply struct {
 	Timestamp     string           `json:"timestamp"`
 }
 
-// EMSPReply is the local summary returned by the Mock eMSP API.
+// local summary returned by the mock emsp api
 type EMSPReply struct {
 	ReceivedFrom  string             `json:"received_from"`
 	LocationCount int                `json:"location_count"`
@@ -16,11 +16,12 @@ type EMSPReply struct {
 	OCPIReply     OCPILocationsReply `json:"ocpi_reply"`
 }
 
-// EMSPKnownEndpoints contains values discovered during registration.
+// below struct contain cpo urls and tokens discovered during registration. Token fields are runtime state, andstoring their ciphertext separately
 type EMSPKnownEndpoints struct {
-	BaseURL       string `json:"base_url,omitempty"`
-	BootstrapTok  string `json:"-"`
-	ReceiverToken string `json:"-"`
-	RegisteredTok string `json:"-"`
-	LocationsURL  string `json:"locations_url,omitempty"`
+	BaseURL        string          `json:"base_url,omitempty"`
+	BootstrapTok   string          `json:"-"`
+	ReceiverToken  string          `json:"-"`
+	RegisteredTok  string          `json:"-"`
+	LocationsURL   string          `json:"locations_url,omitempty"`
+	CPOCredentials OCPICredentials `json:"-"`
 }

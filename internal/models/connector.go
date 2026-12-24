@@ -1,6 +1,6 @@
 package models
 
-// connector represent a physical charging connector available on an evse.
+// Connector is one physical charging connector attached to an evse
 type Connector struct {
 	ID          string  `json:"id"`
 	Standard    string  `json:"standard"`

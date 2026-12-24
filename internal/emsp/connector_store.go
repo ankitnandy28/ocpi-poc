@@ -9,12 +9,13 @@ import (
 	"example.com/ocpi-poc/internal/models"
 )
 
+// sentinel errors let receiver handlers map storage failures to ocpi status codes
 var (
 	ErrEVSENotFound      = errors.New("OCPI EVSE not found")
 	ErrConnectorNotFound = errors.New("OCPI connector not found")
 )
 
-// getconnector will get connector from its parent evse
+// below func finds connector under the specified Location and evse
 func (s *LocationStore) GetConnector(
 	countryCode string,
 	partyID string,
@@ -48,8 +49,7 @@ func (s *LocationStore) GetConnector(
 	return models.OCPIConnector{}, false
 }
 
-// putconnector creates or replaces connector
-// it returns true when a new Connector was created.
+// creating a connector or replaces the matching connector id. The returned bool is true only when a new connector was inserted.
 func (s *LocationStore) PutConnector(
 	countryCode string,
 	partyID string,
@@ -65,7 +65,6 @@ func (s *LocationStore) PutConnector(
 	locationID = strings.TrimSpace(locationID)
 	evseUID = strings.TrimSpace(evseUID)
 	connector.ID = strings.TrimSpace(connector.ID)
-
 	if err := validateLocationIdentity(countryCode, partyID, locationID); err != nil {
 		return false, err
 	}
@@ -92,33 +91,35 @@ func (s *LocationStore) PutConnector(
 	if !exists {
 		return false, ErrLocationNotFound
 	}
-
+	location = cloneLocation(location)
 	for i := range location.EVSEs {
 		if location.EVSEs[i].UID != evseUID {
 			continue
 		}
 		evse := &location.EVSEs[i]
-
 		for j := range evse.Connectors {
 			if evse.Connectors[j].ID != connector.ID {
 				continue
 			}
-			// Replace the existing Connector.
+			// replacing existing connector.
 			evse.Connectors[j] = connector
-
-			// Propagate the Connector timestamp to both parents.
+			// propagating last_updated to evse and location containing this connector.
 			evse.LastUpdated = connector.LastUpdated
 			location.LastUpdated = connector.LastUpdated
-
+			if err := s.persist(location); err != nil {
+				return false, err
+			}
 			s.locations[key] = location
-
 			return false, nil
 		}
 
-		// adding new connector.
+		// no connector with this id exists, so append a new child to evse
 		evse.Connectors = append(evse.Connectors, connector)
 		evse.LastUpdated = connector.LastUpdated
 		location.LastUpdated = connector.LastUpdated
+		if err := s.persist(location); err != nil {
+			return false, err
+		}
 		s.locations[key] = location
 		return true, nil
 	}
@@ -126,8 +127,7 @@ func (s *LocationStore) PutConnector(
 	return false, ErrEVSENotFound
 }
 
-// patchConnector is partially updating existing connector.
-// fields omitted from the PATCH body are remain non changed
+// this applies only fields supplied in the json merge patch body. Fields omitted from patch retain their current values.
 func (s *LocationStore) PatchConnector(
 	countryCode string,
 	partyID string,
@@ -154,7 +154,6 @@ func (s *LocationStore) PatchConnector(
 		)
 	}
 	var patchFields map[string]json.RawMessage
-
 	if err := json.Unmarshal(patchJSON, &patchFields); err != nil {
 		return models.OCPIConnector{}, fmt.Errorf(
 			"%w: invalid Connector PATCH JSON: %v",
@@ -169,7 +168,7 @@ func (s *LocationStore) PatchConnector(
 		)
 	}
 
-	// OCPI requires last_updated in every PATCH request.
+	// ocpi nwws last_updated in every Patch request
 	lastUpdatedRaw, exists := patchFields["last_updated"]
 	if !exists {
 		return models.OCPIConnector{}, fmt.Errorf(
@@ -177,16 +176,13 @@ func (s *LocationStore) PatchConnector(
 			ErrInvalidLocation,
 		)
 	}
-
 	var lastUpdated string
-
 	if err := json.Unmarshal(lastUpdatedRaw, &lastUpdated); err != nil {
 		return models.OCPIConnector{}, fmt.Errorf(
 			"%w: invalid Connector last_updated",
 			ErrInvalidLocation,
 		)
 	}
-
 	if err := validateLastUpdated(lastUpdated); err != nil {
 		return models.OCPIConnector{}, err
 	}
@@ -197,6 +193,7 @@ func (s *LocationStore) PatchConnector(
 	if !exists {
 		return models.OCPIConnector{}, ErrLocationNotFound
 	}
+	location = cloneLocation(location)
 	for i := range location.EVSEs {
 		evse := &location.EVSEs[i]
 		if evse.UID != evseUID {
@@ -207,7 +204,7 @@ func (s *LocationStore) PatchConnector(
 			if current.ID != connectorID {
 				continue
 			}
-			// convert existing connector into json
+			// serialize current object so incoming patch merges cleanly without zeroing out removed fields
 			currentJSON, err := json.Marshal(current)
 			if err != nil {
 				return models.OCPIConnector{}, fmt.Errorf(
@@ -223,11 +220,10 @@ func (s *LocationStore) PatchConnector(
 					err,
 				)
 			}
-			// implmenting only supplied fields
+			// appling only supplied fields, removed fields remain unchanged
 			for field, value := range patchFields {
 				mergedFields[field] = value
 			}
-
 			mergedJSON, err := json.Marshal(mergedFields)
 			if err != nil {
 				return models.OCPIConnector{}, fmt.Errorf(
@@ -235,7 +231,6 @@ func (s *LocationStore) PatchConnector(
 					err,
 				)
 			}
-
 			var updated models.OCPIConnector
 			if err := json.Unmarshal(mergedJSON, &updated); err != nil {
 				return models.OCPIConnector{}, fmt.Errorf(
@@ -244,7 +239,7 @@ func (s *LocationStore) PatchConnector(
 					err,
 				)
 			}
-			// connector id is its identity and cannot change.
+			// connector id is object identity and must not be replaced by a Patch
 			if updated.ID != connectorID {
 				return models.OCPIConnector{}, fmt.Errorf(
 					"%w: Connector ID cannot be changed through PATCH",
@@ -254,13 +249,14 @@ func (s *LocationStore) PatchConnector(
 			if err := validateLastUpdated(updated.LastUpdated); err != nil {
 				return models.OCPIConnector{}, err
 			}
-			// saving updated connector
+			// continuing merged connector before publishing it in in memory map
 			evse.Connectors[j] = updated
-
-			// ocpi needs both parent timestamps updated
+			// a child update changes containing evse and Location snapshots too
 			evse.LastUpdated = updated.LastUpdated
 			location.LastUpdated = updated.LastUpdated
-
+			if err := s.persist(location); err != nil {
+				return models.OCPIConnector{}, err
+			}
 			s.locations[key] = location
 			return updated, nil
 		}

@@ -1,3 +1,4 @@
+// Package cpo creates the CPO demo dataset and manages CPO-initiated peer registration.
 package cpo
 
 import (
@@ -7,13 +8,10 @@ import (
 	"example.com/ocpi-poc/internal/models"
 )
 
-// buildLocations generates mock charging locations.
-// each location contains two EVSEs:
-// -EVSE A: AVAILABLE with an ac connector
-// -EVSE B: CHARGING with dc connector
-// the first 25 locations use predefined bangalore names
-// extra locations i use named site 26, 27, etc
-
+// BuildLocations creates deterministic sample charging sites for the Mock CPO.
+// Each site contains two EVSEs with representative AC and DC connectors. The
+// first 25 names are predefined Bengaluru-area examples; additional records use
+// numbered site names so pagination can be demonstrated with larger datasets.
 func BuildLocations(n int) []models.Location {
 	names := []string{
 		"Koramangala Fast Charge Hub",

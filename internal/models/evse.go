@@ -1,7 +1,6 @@
 package models
 
-// evse represents an Electric Vehicle Supply Equipment unit.
-// An evse can contain multiple physical connectors.
+// evse can expose multiple physical Connectors
 type EVSE struct {
 	UID         string      `json:"uid"`
 	Status      string      `json:"status"`

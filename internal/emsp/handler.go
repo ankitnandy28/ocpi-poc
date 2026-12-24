@@ -1,6 +1,7 @@
 package emsp
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 
@@ -8,24 +9,32 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// APIHandler handles the Mock eMSP's local demonstration endpoints.
+// handling mock emsp's local demonstration endpoints
 type APIHandler struct {
 	client *Client
 	state  *RuntimeState
+	store  *LocationStore
 }
 
-func NewAPIHandler(client *Client, state *RuntimeState) *APIHandler {
-	return &APIHandler{client: client, state: state}
+// building local emsp demonstration api and its data dependencies
+func NewAPIHandler(client *Client, state *RuntimeState, stores ...*LocationStore) *APIHandler {
+	var store *LocationStore
+	if len(stores) > 0 {
+		store = stores[0]
+	}
+	return &APIHandler{client: client, state: state, store: store}
 }
 
+// below func is small health endpoint used by demo launcher
 func (h *APIHandler) Home(c *echo.Context) error {
 	return c.String(http.StatusOK, "Mock eMSP is running")
 }
 
-// GetLocations fetches all locations from the registered CPO.
+// GetLocations fetches every page from the registered CPO, validates each ocpi
+// response, continuing received Location hierarchy and returns a local summary
 //
-// @Summary      Get locations through OCPI
-// @Description  Fetches the CPO's Locations module using the registered token and follows pagination links.
+// @Summary      Get locations through ocpi
+// @Description  Fetches the cpo locations module using the registered token and follows pagination links.
 // @Tags         emsp-locations
 // @Produce      json
 // @Success      200 {object} models.EMSPReply
@@ -37,21 +46,32 @@ func (h *APIHandler) GetLocations(c *echo.Context) error {
 	if state.LocationsURL == "" || state.RegisteredTok == "" {
 		return c.JSON(http.StatusServiceUnavailable, models.ErrorReply{Error: "eMSP has not completed OCPI registration"})
 	}
-
 	reply, err := h.client.FetchLocations(state.LocationsURL, state.RegisteredTok)
 	if err != nil {
 		log.Printf("eMSP: failed to retrieve locations: %v", err)
 		return c.JSON(http.StatusBadGateway, models.ErrorReply{Error: err.Error()})
 	}
-
 	ids := make([]string, 0, len(reply.Data))
 	for _, item := range reply.Data {
 		if id, ok := item["id"].(string); ok {
 			ids = append(ids, id)
 		}
+		if h.store != nil {
+			payload, marshalErr := json.Marshal(item)
+			if marshalErr != nil {
+				return c.JSON(http.StatusBadGateway, models.ErrorReply{Error: "could not encode received Location"})
+			}
+			var location models.OCPILocation
+			if decodeErr := json.Unmarshal(payload, &location); decodeErr != nil {
+				return c.JSON(http.StatusBadGateway, models.ErrorReply{Error: "CPO returned an invalid Location object"})
+			}
+			if storeErr := h.store.PutLocation(location); storeErr != nil {
+				log.Printf("eMSP: could not persist Location %q: %v", location.ID, storeErr)
+				return c.JSON(http.StatusInternalServerError, models.ErrorReply{Error: "could not persist received Location"})
+			}
+		}
 	}
-	log.Printf("eMSP received %d locations: %v", len(reply.Data), ids)
-
+	log.Printf("eMSP received and stored %d locations: %v", len(reply.Data), ids)
 	return c.JSON(http.StatusOK, models.EMSPReply{
 		ReceivedFrom:  state.LocationsURL,
 		LocationCount: len(reply.Data),
@@ -60,9 +80,9 @@ func (h *APIHandler) GetLocations(c *echo.Context) error {
 	})
 }
 
-// GetState provides non-secret registration information for local debugging.
+// GetState provides non secret registration information for local debugging.
 //
-// @Summary      Get eMSP registration state
+// @Summary      Get emsp registration state
 // @Tags         emsp
 // @Produce      json
 // @Success      200 {object} map[string]string

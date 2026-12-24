@@ -1,3 +1,4 @@
+// Package emsp implements the eMSP-side OCPI client, registration and receiver flows.
 package emsp
 
 import (
@@ -10,19 +11,18 @@ import (
 )
 
 const (
-	supportedOCPIRegistrationVersion = "2.3.0"
+	supportedOCPIRegistrationVersion = models.OCPIProtocolVersion
 	// DefaultReceiverToken is the demonstration token the eMSP presents to the CPO.
 	// Use a generated secret from configuration outside this local POC.
 	DefaultReceiverToken = "TOKEN_B"
 	emspReceiverToken    = DefaultReceiverToken
 )
 
-// registerWith will do ocpi credentials registration handshake.
-// it discover supported ocpi version and required endpoints, getting cpo credentials,
-// it register emsp using post, or Put when already registered, and then correct issued token
-// baseURL is ocpi base url of the cpo
-// bootstrapToken is starting shared token.
-// emspBaseURL is public base url mentioned by emsp
+// RegisterWith performs the eMSP-initiated OCPI Credentials handshake. It
+// discovers the CPO endpoints, obtains the CPO credentials, registers or
+// updates the eMSP, and verifies the token returned by the CPO.
+// baseURL is the CPO base URL, bootstrapToken is the out-of-band onboarding
+// token, and emspBaseURL is the eMSP Versions URL advertised to the CPO.
 func (c *Client) RegisterWith(
 	baseURL string,
 	bootstrapToken string,
@@ -37,15 +37,15 @@ func (c *Client) RegisterWith(
 	baseURL = strings.TrimRight(baseURL, "/")
 	emspBaseURL = strings.TrimRight(emspBaseURL, "/")
 	if baseURL == "" {
-		return out, fmt.Errorf("CPO base URL is required")
+		return out, fmt.Errorf("cpo base url is required")
 	}
 	if bootstrapToken == "" {
 		return out, fmt.Errorf("bootstrap token is required")
 	}
 	if emspBaseURL == "" {
-		return out, fmt.Errorf("eMSP base URL is required")
+		return out, fmt.Errorf("emsp base url is required")
 	}
-	// Step 1: Discover the supported OCPI 2.3.0 version.
+	// first step: discover which ocpi version the cpo supports. The emsp must use the url returned by discovery.
 	versionURL, err := c.DiscoverVersionURL(
 		baseURL,
 		bootstrapToken,
@@ -54,27 +54,24 @@ func (c *Client) RegisterWith(
 	if err != nil {
 		return out, fmt.Errorf("step 1, version discovery: %w", err)
 	}
-	// Step 2: Discover the Credentials and Locations endpoints.
+	// second step get module urls and select the cpo endpoints needed for onboarding and the first data exchange
 	endpoints, err := c.DiscoverEndpoints(versionURL, bootstrapToken)
 	if err != nil {
 		return out, fmt.Errorf("step 2, endpoint discovery: %w", err)
 	}
-
 	credentialsURL, err := FindEndpointURL(endpoints, "credentials")
 	if err != nil {
 		return out, fmt.Errorf("step 2: %w", err)
 	}
-
 	locationsURL, err := FindEndpointURL(endpoints, "locations")
 	if err != nil {
 		return out, fmt.Errorf("step 2: %w", err)
 	}
-
 	out.LocationsURL = locationsURL
 
-	// Step 3: Retrieve the CPO's existing credentials.
+	// third step getting cpo party details. The bootstrap token is removed
+	// from the object before it is retained as registration metadata.
 	var existingCredentials models.OCPICredentialsReply
-
 	if err := c.GetJSON(
 		credentialsURL,
 		bootstrapToken,
@@ -82,7 +79,6 @@ func (c *Client) RegisterWith(
 	); err != nil {
 		return out, fmt.Errorf("step 3, GET credentials: %w", err)
 	}
-
 	if existingCredentials.StatusCode != ocpiSuccessStatusCode {
 		return out, fmt.Errorf(
 			"step 3, GET credentials: OCPI status %d (%s)",
@@ -90,14 +86,17 @@ func (c *Client) RegisterWith(
 			existingCredentials.Status,
 		)
 	}
-
-	// Step 4: Prepare the eMSP credentials request.
+	out.CPOCredentials = existingCredentials.Data
+	// The bootstrap token is a shared onboarding secret. Do not carry it into
+	// the registration record that will be persisted by the eMSP.
+	out.CPOCredentials.Token = ""
+	// fourth step preparing emsp party identity and its own credentials receiver url.
 	//
-	// TOKEN_B is the eMSP's token sent to the CPO.
-	// The token returned by the CPO becomes RegisteredTok.
+	// TOKEN_B is emsp's token sent to the cpo.
+	// the token returned by cpo becomes RegisteredTok.
 	request := models.OCPICredentialsRequest{
 		Token: out.ReceiverToken,
-		URL:   emspBaseURL + "/ocpi/versions",
+		URL:   emspBaseURL + models.OCPIProtocolVersionsPath,
 		Roles: []models.OCPICredentialsRequestRole{
 			{
 				Role: "EMSP",
@@ -109,31 +108,25 @@ func (c *Client) RegisterWith(
 			},
 		},
 	}
-
 	var postReply models.OCPICredentialsReply
-
 	postErr := c.PostJSON(
 		credentialsURL,
 		bootstrapToken,
 		request,
 		&postReply,
 	)
-
 	switch {
 	case postErr != nil:
 		return out, fmt.Errorf(
 			"step 4, POST credentials: %w",
 			postErr,
 		)
-
 	case postReply.StatusCode == ocpiSuccessStatusCode:
 		// First-time registration succeeded.
 		out.RegisteredTok = postReply.Data.Token
-
 	case postReply.StatusCode == credentials.StatusAlreadyRegistered:
 		// Existing registration: request a fresh token using PUT.
 		var putReply models.OCPICredentialsReply
-
 		if err := c.PutJSON(
 			credentialsURL,
 			bootstrapToken,
@@ -145,7 +138,6 @@ func (c *Client) RegisterWith(
 				err,
 			)
 		}
-
 		if putReply.StatusCode != ocpiSuccessStatusCode {
 			return out, fmt.Errorf(
 				"step 4, PUT credentials: OCPI status %d (%s)",
@@ -153,9 +145,7 @@ func (c *Client) RegisterWith(
 				putReply.Status,
 			)
 		}
-
 		out.RegisteredTok = putReply.Data.Token
-
 	default:
 		return out, fmt.Errorf(
 			"step 4, POST credentials: unexpected OCPI status %d (%s)",
@@ -163,17 +153,15 @@ func (c *Client) RegisterWith(
 			postReply.Status,
 		)
 	}
-
-	// A successful registration without a token is invalid.
+	// success registration without token is wrong
 	if out.RegisteredTok == "" {
 		return out, fmt.Errorf(
 			"step 4: CPO returned an empty registered token",
 		)
 	}
 
-	// Step 5: Verify the registered token against Locations.
+	// fifth step making authenticated request with the newly issued token. This confirm registration produced a usable datamodule credential
 	var locationsReply models.OCPILocationsReply
-
 	if err := c.GetJSON(
 		out.LocationsURL,
 		out.RegisteredTok,
@@ -184,7 +172,6 @@ func (c *Client) RegisterWith(
 			err,
 		)
 	}
-
 	if locationsReply.StatusCode != ocpiSuccessStatusCode {
 		return out, fmt.Errorf(
 			"step 5, registered token rejected: OCPI status %d (%s)",
@@ -192,12 +179,10 @@ func (c *Client) RegisterWith(
 			locationsReply.StatusMessage,
 		)
 	}
-
 	return out, nil
 }
 
-// RegisterWithRetry retries the outbound Credentials handshake while the CPO
-// is starting. The actual HTTP/discovery implementation remains in this package.
+// retrying emsp initiatedcredentials handshake while cpo is starting. A successful call returns immediately; otherwise final error includes last failure observed
 func (c *Client) RegisterWithRetry(
 	baseURL string,
 	bootstrapToken string,

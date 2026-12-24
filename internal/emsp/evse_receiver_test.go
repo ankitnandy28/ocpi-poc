@@ -10,13 +10,13 @@ import (
 
 func TestLocationReceiverPutAndGetEVSE(t *testing.T) {
 	e := newTestLocationReceiverServer()
-	// first creating parent location
+	// creating parent Location required by evse route
 	location := testOCPIStoreLocation()
 	locationBody, err := json.Marshal(location)
 	if err != nil {
 		t.Fatalf("marshal Location: %v", err)
 	}
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	locationResponse := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -31,8 +31,7 @@ func TestLocationReceiverPutAndGetEVSE(t *testing.T) {
 			locationResponse.Body.String(),
 		)
 	}
-
-	// Now create the EVSE.
+	// now create the evse
 	evse := testOCPIEVSE()
 	evseBody, err := json.Marshal(evse)
 	if err != nil {
@@ -55,7 +54,7 @@ func TestLocationReceiverPutAndGetEVSE(t *testing.T) {
 			putResponse.Body.String(),
 		)
 	}
-	// getting the evse
+	// giving evse through its nested ocpi resource path
 	getResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -92,16 +91,12 @@ func TestLocationReceiverPutAndGetEVSE(t *testing.T) {
 
 func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 	e := newTestLocationReceiverServer()
-
 	location := testOCPIStoreLocation()
-
 	locationBody, err := json.Marshal(location)
 	if err != nil {
 		t.Fatalf("marshal Location: %v", err)
 	}
-
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
-
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	locationResponse := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -114,7 +109,6 @@ func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 		t.Fatalf("Location PUT failed: %s", locationResponse.Body.String())
 	}
 	evse := testOCPIEVSE()
-
 	evseBody, err := json.Marshal(evse)
 	if err != nil {
 		t.Fatalf("marshal EVSE: %v", err)
@@ -131,7 +125,7 @@ func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 	if evseResponse.Code != http.StatusCreated {
 		t.Fatalf("EVSE PUT failed: %s", evseResponse.Body.String())
 	}
-	// updating evse
+	// Update the EVSE and verify the receiver accepts the new representation.
 	patch := []byte(`{
 		"status": "CHARGING",
 		"last_updated": "2026-12-23T12:00:00Z"
@@ -151,7 +145,7 @@ func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 			patchResponse.Body.String(),
 		)
 	}
-	// verifing the evse itself.
+	//checking updated evse fields
 	getEVSEResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -169,7 +163,7 @@ func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 	if evseResult.Data.Status != "CHARGING" {
 		t.Errorf("EVSE status = %q, want CHARGING", evseResult.Data.Status)
 	}
-	// verifing parent location timestamp was also updated
+	// verifing that parent location timestamp changed with evse
 	getLocationResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -197,14 +191,12 @@ func TestLocationReceiverPatchEVSEUpdatesParentTimestamp(t *testing.T) {
 
 func TestLocationReceiverEVSERejectsUIDMismatch(t *testing.T) {
 	e := newTestLocationReceiverServer()
-
 	location := testOCPIStoreLocation()
-
 	locationBody, err := json.Marshal(location)
 	if err != nil {
 		t.Fatalf("marshal Location: %v", err)
 	}
-	locationPath := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	locationPath := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	response := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -213,18 +205,15 @@ func TestLocationReceiverEVSERejectsUIDMismatch(t *testing.T) {
 		true,
 		true,
 	)
-
 	if response.Code != http.StatusCreated {
 		t.Fatalf("Location PUT failed: %s", response.Body.String())
 	}
-
 	evse := testOCPIEVSE()
-
 	evseBody, err := json.Marshal(evse)
 	if err != nil {
 		t.Fatalf("marshal EVSE: %v", err)
 	}
-	// usl says EVSE002, but request body say EVSE001
+	// url identifies EVSE002, but body attempts to change its uid to EEVSE001.
 	evsePath := locationPath + "/EVSE002"
 	evseResponse := performReceiverRequest(
 		e,
@@ -254,7 +243,7 @@ func TestLocationReceiverEVSERequiresParentLocation(t *testing.T) {
 	response := performReceiverRequest(
 		e,
 		http.MethodPut,
-		"/ocpi/2.3.0/locations/IN/ABC/UNKNOWN/EVSE001",
+		"/ocpi/2.2.1/locations/IN/ABC/UNKNOWN/EVSE001",
 		evseBody,
 		true,
 		true,

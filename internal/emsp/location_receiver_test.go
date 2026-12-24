@@ -20,7 +20,6 @@ func newTestLocationReceiverServer() *echo.Echo {
 		"TOKEN_B",
 	)
 	receiver.RegisterRoutes(e)
-
 	return e
 }
 
@@ -38,7 +37,6 @@ func performReceiverRequest(
 		bytes.NewReader(body),
 	)
 	req.Header.Set("Content-Type", "application/json")
-
 	if authenticated {
 		encodedToken := base64.StdEncoding.EncodeToString(
 			[]byte("TOKEN_B"),
@@ -52,11 +50,8 @@ func performReceiverRequest(
 		req.Header.Set("X-Request-ID", "request-123")
 		req.Header.Set("X-Correlation-ID", "correlation-456")
 	}
-
 	recorder := httptest.NewRecorder()
-
 	e.ServeHTTP(recorder, req)
-
 	return recorder
 }
 
@@ -67,7 +62,7 @@ func TestLocationReceiverPutAndGet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not marshal Location: %v", err)
 	}
-	path := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	path := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 	putResponse := performReceiverRequest(
 		e,
 		http.MethodPut,
@@ -111,15 +106,12 @@ func TestLocationReceiverPutAndGet(t *testing.T) {
 		StatusCode int                 `json:"status_code"`
 		Data       models.OCPILocation `json:"data"`
 	}
-
 	if err := json.Unmarshal(getResponse.Body.Bytes(), &result); err != nil {
 		t.Fatalf("could not decode GET response: %v", err)
 	}
-
 	if result.StatusCode != 1000 {
 		t.Errorf("OCPI status code = %d, want 1000", result.StatusCode)
 	}
-
 	if result.Data.ID != "LOC001" {
 		t.Errorf("Location ID = %q, want LOC001", result.Data.ID)
 	}
@@ -136,7 +128,7 @@ func TestLocationReceiverPatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not marshal Location: %v", err)
 	}
-	path := "/ocpi/2.3.0/locations/IN/ABC/LOC001"
+	path := "/ocpi/2.2.1/locations/IN/ABC/LOC001"
 
 	putResponse := performReceiverRequest(
 		e,
@@ -149,7 +141,6 @@ func TestLocationReceiverPatch(t *testing.T) {
 	if putResponse.Code != http.StatusCreated {
 		t.Fatalf("initial PUT failed: %s", putResponse.Body.String())
 	}
-
 	patch := []byte(`{
 		"name": "Updated Bengaluru Station",
 		"last_updated": "2026-12-23T12:00:00Z"
@@ -162,7 +153,6 @@ func TestLocationReceiverPatch(t *testing.T) {
 		true,
 		true,
 	)
-
 	if patchResponse.Code != http.StatusOK {
 		t.Fatalf(
 			"PATCH status = %d, want %d. Body: %s",
@@ -171,7 +161,6 @@ func TestLocationReceiverPatch(t *testing.T) {
 			patchResponse.Body.String(),
 		)
 	}
-
 	getResponse := performReceiverRequest(
 		e,
 		http.MethodGet,
@@ -180,7 +169,6 @@ func TestLocationReceiverPatch(t *testing.T) {
 		true,
 		true,
 	)
-
 	var result struct {
 		Data models.OCPILocation `json:"data"`
 	}
@@ -190,7 +178,6 @@ func TestLocationReceiverPatch(t *testing.T) {
 	if result.Data.Name != "Updated Bengaluru Station" {
 		t.Errorf("PATCH did not update name: %q", result.Data.Name)
 	}
-
 	if result.Data.Address != location.Address {
 		t.Errorf("PATCH unexpectedly changed address: %q", result.Data.Address)
 	}
@@ -201,7 +188,7 @@ func TestLocationReceiverRejectsInvalidToken(t *testing.T) {
 	response := performReceiverRequest(
 		e,
 		http.MethodGet,
-		"/ocpi/2.3.0/locations/IN/ABC/LOC001",
+		"/ocpi/2.2.1/locations/IN/ABC/LOC001",
 		nil,
 		false,
 		true,
@@ -213,6 +200,16 @@ func TestLocationReceiverRejectsInvalidToken(t *testing.T) {
 			http.StatusUnauthorized,
 		)
 	}
+	if response.Header().Get("X-Request-ID") != "request-123" || response.Header().Get("X-Correlation-ID") != "correlation-456" {
+		t.Fatal("Locations 401 response did not echo the request message IDs")
+	}
+	var envelope models.OCPIResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode invalid-token response: %v", err)
+	}
+	if envelope.StatusCode != ocpiUnknownToken {
+		t.Fatalf("invalid-token OCPI status = %d, want %d", envelope.StatusCode, ocpiUnknownToken)
+	}
 }
 
 func TestLocationReceiverRequiresRequestIDs(t *testing.T) {
@@ -221,7 +218,7 @@ func TestLocationReceiverRequiresRequestIDs(t *testing.T) {
 	response := performReceiverRequest(
 		e,
 		http.MethodGet,
-		"/ocpi/2.3.0/locations/IN/ABC/LOC001",
+		"/ocpi/2.2.1/locations/IN/ABC/LOC001",
 		nil,
 		true,
 		false,
@@ -237,7 +234,6 @@ func TestLocationReceiverRequiresRequestIDs(t *testing.T) {
 
 func TestLocationReceiverRejectsMismatchedLocationIdentity(t *testing.T) {
 	e := newTestLocationReceiverServer()
-
 	location := testOCPIStoreLocation()
 	body, err := json.Marshal(location)
 	if err != nil {
@@ -246,7 +242,7 @@ func TestLocationReceiverRejectsMismatchedLocationIdentity(t *testing.T) {
 	response := performReceiverRequest(
 		e,
 		http.MethodPut,
-		"/ocpi/2.3.0/locations/IN/ABC/DIFFERENT_ID",
+		"/ocpi/2.2.1/locations/IN/ABC/DIFFERENT_ID",
 		body,
 		true,
 		true,

@@ -73,7 +73,7 @@ func TestFetchLocationsMultiplePages(t *testing.T) {
 				w.Header().Set(
 					"Link",
 					fmt.Sprintf(
-						`<%s/ocpi/2.3.0/locations?offset=1&limit=1>; rel="next"`,
+						`<%s/ocpi/2.2.1/locations?offset=1&limit=1>; rel="next"`,
 						server.URL,
 					),
 				)
@@ -107,7 +107,7 @@ func TestFetchLocationsMultiplePages(t *testing.T) {
 	client := NewClient(time.Second)
 
 	result, err := client.FetchLocations(
-		server.URL+"/ocpi/2.3.0/locations",
+		server.URL+"/ocpi/2.2.1/locations",
 		"TOKEN_C",
 	)
 
@@ -171,7 +171,6 @@ func TestFetchLocationsOCPIError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-
 			fmt.Fprint(w, `{
 				"status_code": 2004,
 				"status_message": "Unknown token",
@@ -180,26 +179,20 @@ func TestFetchLocationsOCPIError(t *testing.T) {
 		},
 	))
 	defer server.Close()
-
 	client := NewClient(time.Second)
-
 	_, err := client.FetchLocations(
 		server.URL+"/locations",
 		"TOKEN_INVALID",
 	)
-
 	if err == nil {
 		t.Fatal("expected OCPI error")
 	}
-
 	if !strings.Contains(err.Error(), "Unknown token") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
-
 func TestFetchLocationsRejectsPaginationCycle(t *testing.T) {
 	var server *httptest.Server
-
 	server = httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -223,11 +216,9 @@ func TestFetchLocationsRejectsPaginationCycle(t *testing.T) {
 		server.URL+"/locations",
 		"TOKEN_C",
 	)
-
 	if err == nil {
 		t.Fatal("expected pagination cycle error")
 	}
-
 	if !strings.Contains(err.Error(), "pagination cycle detected") {
 		t.Errorf("unexpected error: %v", err)
 	}
@@ -235,15 +226,11 @@ func TestFetchLocationsRejectsPaginationCycle(t *testing.T) {
 
 func TestFetchLocationsEmptyConfiguration(t *testing.T) {
 	client := NewClient(time.Second)
-
 	_, err := client.FetchLocations("", "TOKEN_C")
-
 	if err == nil {
 		t.Fatal("expected missing locations URL error")
 	}
-
 	_, err = client.FetchLocations("http://localhost/locations", "")
-
 	if err == nil {
 		t.Fatal("expected missing registered token error")
 	}
